@@ -459,13 +459,12 @@ def main():
                           dz=round((it["loc"][2] - best["loc"][2]) / 100))
 
     # Pickups the game hands out as a reward rather than leaving to be found: say how to earn
-    # them instead of a distance from a save point.
+    # them instead of where they lie (the game spawns them out of sight), and keep them off the maps.
     skulls = sum(i["category"] == "Silver etched skulls" for i in items)
     rewards = {"PigeonFossil_Pickup": f"Turn in all {skulls} silver etched skulls"}
     for it in items:
         if it.get("cls") in rewards:
-            it["near"] = None
-            it["source"] = rewards[it["cls"]]
+            it.update(loc=None, area="", near=None, source=rewards[it["cls"]])
 
     st = os.stat(pak_path)
     out = dict(
