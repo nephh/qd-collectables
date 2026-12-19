@@ -141,7 +141,7 @@ export function App() {
         <input ref={challengesInput} type="file" hidden onChange={(e) => pickedFiles(e.currentTarget, addChallenges)} />
       </header>
 
-      <main className={`mx-auto w-full max-w-[1480px] px-5 pt-5 pb-14 ${dragging ? "outline-2 outline-dashed -outline-offset-8 outline-brass" : ""}`}>
+      <main className={`mx-auto w-full max-w-[1480px] px-5 pt-5 ${loaded ? "pb-14" : "pb-3"} ${dragging ? "outline-2 outline-dashed -outline-offset-8 outline-brass" : ""}`}>
         {loaded && world ? (
           <CollectiblesView save={world.save} challenges={useChallenges ? loaded.challenges?.data ?? null : null} />
         ) : (
