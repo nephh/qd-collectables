@@ -13,7 +13,7 @@ import mapsData from "../data/maps.json";
 import { createMapView, type MapImage, type MapView, type Marker } from "./mapview.ts";
 
 
-let activeCategory = "Fish Wife eggs";
+let activeCategory = "Orbewa eggs";
 let showCollected = false;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -52,7 +52,8 @@ export function renderCollectibles(view: HTMLElement, save: SaveFile, challenges
   const built = new Date(DB.source.mtime * 1000).toLocaleDateString();
   const note = el("p", "muted small",
     `Matched against the game data from ${DB.source.pak} (game files dated ${built}). ` +
-    "Distances are straight-line from the nearest save point or teleporter." +
+    "Distances are straight-line from the nearest save point or teleporter in the same area " +
+    "(or in the next area, if that one is closer and on the same level)." +
     (progress.usedChallenges ? "" : " Without the Challenges file, progress since the game last saved isn't shown."));
 
   // ---- layout
@@ -185,7 +186,7 @@ function renderCategory(main: HTMLElement, cat: string, items: Collectible[], pr
         const where = tr.insertCell();
         const fromNpc = it.owned && !it.guids.length;
         if (it.near && !fromNpc) {
-          where.textContent = `${it.near.meters} m from ${it.near.name}`;
+          where.textContent = `${it.near.meters} m from ${it.near.name}${height(it.near.dz, ", ")}`;
           where.title = `Nearest ${it.near.kind === "save" ? "save point" : "teleporter"}: ${it.near.area} – ${it.near.name}`;
         } else if (it.source) {
           where.textContent = it.source.split("; ")[0];
@@ -194,12 +195,6 @@ function renderCategory(main: HTMLElement, cat: string, items: Collectible[], pr
         const hint = tr.insertCell();
         if (it.hint) hint.append(el("span", "badge hint", it.hint));
         if (it.owned && it.source && it.source.split("; ").length > 1) hint.append(el("span", "badge", "also elsewhere"));
-        const tech = tr.insertCell();
-        tech.className = "raw-key";
-        tech.textContent = it.owned ? it.cls : `${it.map} · ${it.actor}`;
-        tech.title = it.owned
-          ? `${it.owned}${it.map ? `\nPlaced at ${it.map} / ${it.actor}` : ""}`
-          : `${it.map} / ${it.actor}\nPosition: ${it.loc?.join(", ") ?? "?"}\nGUID: ${it.guids.join(", ")}`;
         tr.addEventListener("click", () => select(it, false));
         tr.addEventListener("mouseenter", () => maps.hover(it));
         tr.addEventListener("mouseleave", () => maps.hover(null));
@@ -229,7 +224,7 @@ const selected = new Map<string, string>();
 
 function itemMarker(it: Collectible, progress: Progress, onPick: (it: Collectible) => void, selectedItem?: Collectible): Marker {
   const st = progress.status.get(it) ?? "missing";
-  const lines = [it.name, `${STATUS_TEXT[st]} · ${it.area}${it.near ? ` · ${it.near.meters} m from ${it.near.name}` : ""}`];
+  const lines = [it.name, `${STATUS_TEXT[st]} · ${it.area}${it.near ? ` · ${it.near.meters} m from ${it.near.name}${height(it.near.dz, ", ")}` : ""}`];
   if (it.owned && it.source) lines.push(...it.source.split("; "));
   return {
     x: it.loc![0],
@@ -240,6 +235,14 @@ function itemMarker(it: Collectible, progress: Progress, onPick: (it: Collectibl
     title: lines.join("\n"),
     onClick: () => onPick(it),
   };
+}
+
+/**
+ * How much higher or lower an item is than its save point (dz in metres, item minus save
+ * point), e.g. ", 20 m higher"; empty under 3 m, where they count as level.
+ */
+function height(dz: number, prefix = ""): string {
+  return Math.abs(dz) >= 3 ? `${prefix}${Math.abs(dz)} m ${dz > 0 ? "higher" : "lower"}` : "";
 }
 
 /** The save point / teleporter an item's distance is measured from. */
@@ -320,11 +323,10 @@ function createMaps(items: Collectible[], progress: Progress, onPick: (it: Colle
     plan = createMapView(slice, [...landmarks, ...planMarkers.values()], { height: 440, links });
     // Frame the item and its nearest save point; at least ~200 m across (500 px at 40 cm/px).
     plan.fitTo(near ? [pt(sel.loc), pt(near.loc)] : [pt(sel.loc)], Math.min(500, slice.size[0]));
-    const dz = near ? Math.round((sel.loc[2] - near.loc[2]) / 100) : 0;
     cap.append(
       el("strong", undefined, `Floor plan: ${sel.area || slice.level}`),
       el("span", "muted", near
-        ? ` · ${sel.near!.meters} m from ${near.name}${Math.abs(dz) >= 3 ? `, ${Math.abs(dz)} m ${dz > 0 ? "higher" : "lower"}` : ""}`
+        ? ` · ${sel.near!.meters} m from ${near.name}${height(sel.near!.dz, ", ")}`
         : ` · cut ${Math.round((slice.cut - sel.loc[2]) / 100)} m above the item`),
     );
     cap.title = `Everything more than ${Math.round((slice.cut - sel.loc[2]) / 100)} m above the item is removed so roofs and ceilings don't hide it. Lighter = higher.`;

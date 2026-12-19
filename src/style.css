@@ -101,10 +101,6 @@ body.dragging .drop, body.dragging .view { border-color: var(--accent); }
 .grid th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 8px; position: sticky; top: 52px; background: var(--panel); }
 .grid td { padding: 3px 8px; border-bottom: 1px solid var(--line); }
 .grid tr:hover td { background: var(--bg); }
-.grid .raw-key {
-  max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted);
-}
 
 /* ---- collectibles view ---- */
 .small { font-size: 12px; }
@@ -117,6 +113,7 @@ body.dragging .drop, body.dragging .view { border-color: var(--accent); }
 .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .col-list h3 { font-size: 13px; margin: 18px 0 4px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .col-table td:first-child { width: 22px; }
+.col-table td:nth-child(2) { width: 34%; }
 .col-table tr.got td { color: var(--muted); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--miss); }
 .dot.got { background: var(--ok); border-color: var(--ok); }

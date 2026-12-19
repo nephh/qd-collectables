@@ -12,7 +12,7 @@ describe("progress rules", () => {
   });
 
   it("marks world objects collected by their GUID state", () => {
-    const eggs = inCat("Fish Wife eggs");
+    const eggs = inCat("Orbewa eggs");
     const p = computeProgress(fakeWorld({ states: { [eggs[0].guids[0]]: 1, [eggs[1].guids[0]]: 0 } }))!;
     expect(p.status.get(eggs[0])).toBe("got");
     expect(p.status.get(eggs[1])).toBe("missing");
@@ -64,16 +64,16 @@ describe("progress rules", () => {
     expect(statusOf(withFile, inCat("Treasures")).every((s) => s === "got")).toBe(true);
     expect(withFile.counters.get("Treasures")!.forced).toBe(true);
     // Other categories are unaffected.
-    expect(statusOf(withFile, inCat("Fish Wife eggs")).every((s) => s === "missing")).toBe(true);
+    expect(statusOf(withFile, inCat("Orbewa eggs")).every((s) => s === "missing")).toBe(true);
     // Without the file (e.g. a new game on another slot) nothing is forced.
     const without = computeProgress(world, null)!;
     expect(statusOf(without, inCat("Treasures")).every((s) => s === "missing")).toBe(true);
   });
 
   it("treats a world counter at its target as completed too", () => {
-    const ch = DB.challenges["Fish Wife eggs"];
+    const ch = DB.challenges["Orbewa eggs"];
     const p = computeProgress(fakeWorld({ nsd: { [ch.stats[0]]: ch.max } }))!;
-    expect(statusOf(p, inCat("Fish Wife eggs")).every((s) => s === "got")).toBe(true);
+    expect(statusOf(p, inCat("Orbewa eggs")).every((s) => s === "got")).toBe(true);
   });
 });
 

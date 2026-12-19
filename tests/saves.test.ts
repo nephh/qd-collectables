@@ -65,7 +65,7 @@ describe.skipIf(!saves.length)("real saves", () => {
       const handed = num(nsd, "FishWifeTotalEggs"), carried = num(inv, "/Game/Items/KeyItems/Egg/FishWifeEgg.FishWifeEgg");
       const n = (v: Value | undefined) => (v?.kind === "int" ? v.v : 0);
       const p = computeProgress(w.save)!;   // world only: no challenge forcing
-      const found = DB.items.filter((i) => i.category === "Fish Wife eggs" && p.status.get(i) === "got").length;
+      const found = DB.items.filter((i) => i.category === "Orbewa eggs" && p.status.get(i) === "got").length;
       expect(found).toBe(Math.min(50, n(handed) + n(carried)));
     });
 

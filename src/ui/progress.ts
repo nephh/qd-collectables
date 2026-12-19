@@ -22,7 +22,8 @@ export interface Collectible {
   loc: [number, number, number] | null;
   hint: string;
   area: string;
-  near: { name: string; area: string; kind: "save" | "teleporter"; meters: number } | null;
+  /** Save point / teleporter it's measured from; dz = metres the item is above it (negative: below). */
+  near: { name: string; area: string; kind: "save" | "teleporter"; meters: number; dz: number } | null;
   /** Inventory item path: collected = owned (not = its world pickup taken). */
   owned?: string;
   /** How to get an owned-type item: world, shop, NPC reward... */
