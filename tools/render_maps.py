@@ -3,6 +3,8 @@ Render top-down maps of Queen's Domain from the game's own level geometry.
 
 Outputs (for the Collectibles tab):
   public/maps/world.webp      overview of the whole world, shaded by height
+  public/maps/area_NN.webp    the same for each area on its own (only its levels' geometry), so
+                              areas stacked under one another can each be seen
   public/maps/slice_NNN.webp  "floor plans": geometry around a group of collectibles,
                               cut a few metres above them so roofs/ceilings don't hide them
   lib/data/maps.json          image bounds (world units) + which slice each collectible uses
@@ -15,7 +17,7 @@ Reads the pak only (never writes to the game). Needs numpy + Pillow:
 Run tools/extract_collectibles.py first: slices are planned around its output.
 """
 import json, math, os, sys, time
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import numpy as np
 from PIL import Image
@@ -43,6 +45,8 @@ SLICE_MARGIN = 4500  # world units of context around a group of items
 BAND_SPAN = 1500     # max height range of items sharing one floor plan
 CUT_ABOVE = 350      # how far above the highest item the geometry is cut
 SHADE_DEPTH = 2600   # height range (below the cut) mapped to the colour ramp
+AREA_BELOW = 1500    # area maps: shared geometry kept from this far below an area's lowest item...
+AREA_NEAR = 4000     # ...and within this distance of the area's own geometry
 
 
 # ---------------------------------------------------------------- geometry
@@ -159,6 +163,66 @@ def shade(z, res, zlo, zhi):
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
 
 
+# ---------------------------------------------------------------- areas
+def level_areas(data, levels):
+    """Area of each level: the one most of its collectibles and save points are in. Levels with
+    none take the area of their numbered group (e.g. 1xx = Isle of Neasied), except the 7xx
+    levels, which are separate places; anything else is left out of the area maps."""
+    votes = defaultdict(Counter)
+    for i in data["items"]:
+        if i["loc"] and i["area"]: votes[i["map"]][i["area"]] += 1
+    for c in data["checkpoints"]:
+        if c["area"] and not c["area"].startswith("???"): votes[c["map"]][c["area"]] += 1
+    area = {lv: v.most_common(1)[0][0] for lv, v in votes.items()}
+    group = defaultdict(Counter)
+    for lv, a in area.items():
+        if lv[:1].isdigit() and not lv.startswith("7"): group[lv[0]][a] += 1
+    for lv in levels:
+        if lv not in area and lv[:1] in group: area[lv] = group[lv[0]].most_common(1)[0][0]
+    return area
+
+
+def dilate(mask, n):
+    """Grow a mask by about n pixels, alternating square and cross steps so it grows roughly
+    round instead of into squares."""
+    for k in range(n):
+        nb = neighbours(np.where(mask, 1.0, -np.inf))
+        mask = (nb if k % 2 else nb[[1, 3, 4, 5, 7]]).max(0) > 0
+    return mask
+
+
+def render_area(a, levels, shared):
+    """An area's own levels, plus the shared levels (the shells most areas' floors and walls are
+    in) between just below its lowest item and just above its highest, near its own geometry,
+    so areas stacked above or below and neighbours at the same depth stay out."""
+    own = rasterize(a["geo"], a["bounds"], WORLD_RES)
+    clipped = {}
+    for k in shared:
+        x, y, z, b = levels[k]
+        m = (z >= a["zlo"] - AREA_BELOW) & (z <= a["zhi"] + CUT_ABOVE)
+        clipped[k] = (x[m], y[m], z[m], b)
+    shell = rasterize(clipped, a["bounds"], WORLD_RES)
+    near = dilate(np.isfinite(own), int(AREA_NEAR / WORLD_RES))
+    return np.fmax(own, np.where(near, shell, -np.inf))
+
+
+def area_maps(data, levels):
+    """One overview per area, ordered from the highest area to the lowest (by the median height
+    of its collectibles), each framed on its own collectibles and save points."""
+    of_level = level_areas(data, levels)
+    out = []
+    for a in sorted({i["area"] for i in data["items"] if i["loc"] and i["area"]}):
+        lv = {k: v for k, v in levels.items() if of_level.get(k) == a}
+        pts = [i["loc"] for i in data["items"] if i["loc"] and i["area"] == a]
+        pts += [c["loc"] for c in data["checkpoints"] if c["area"] == a]
+        if not lv or not pts: continue
+        p = np.array(pts, float); m = 6000
+        zs = [q[2] for q in pts]
+        out.append(dict(name=a, levels=sorted(lv), z=float(np.median(zs)), zlo=min(zs), zhi=max(zs),
+                        bounds=(p[:, 0].min() - m, p[:, 0].max() + m, p[:, 1].min() - m, p[:, 1].max() + m), geo=lv))
+    return sorted(out, key=lambda r: -r["z"]), [k for k in levels if k not in of_level]
+
+
 # ---------------------------------------------------------------- planning
 def plan_slices(items):
     """Group collectibles by level and height band; each group gets one floor plan."""
@@ -198,6 +262,17 @@ def main():
     out = dict(world=dict(file="world.webp", bounds=[float(v) for v in wb], res=WORLD_RES, size=[z.shape[1], z.shape[0]]),
                slices=[], itemSlice={})
     print(f"World overview {z.shape[1]}x{z.shape[0]}")
+
+    out["areas"] = []
+    areas, shared = area_maps(data, levels)
+    for n, a in enumerate(areas):
+        z = render_area(a, levels, shared)
+        zv = z[np.isfinite(z)]
+        name = f"area_{n:02d}.webp"
+        shade(z, WORLD_RES, np.percentile(zv, 2), np.percentile(zv, 98)).save(os.path.join(OUT_IMG, name), quality=82)
+        out["areas"].append(dict(name=a["name"], file=name, bounds=[float(v) for v in a["bounds"]], res=WORLD_RES,
+                                 size=[z.shape[1], z.shape[0]], levels=a["levels"]))
+        print(f"  {a['name']:22s} {z.shape[1]}x{z.shape[0]}  {', '.join(a['levels'])}")
 
     for n, (level, band) in enumerate(plan_slices(data["items"])):
         p = np.array([i["loc"] for i in band], float)

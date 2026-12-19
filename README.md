@@ -64,6 +64,11 @@ tools/.venv/Scripts/python tools/render_maps.py "D:\SteamLibrary\steamapps\commo
 tools/.venv/Scripts/python tools/extract_icons.py "D:\SteamLibrary\steamapps\common\QueensDomain"
 ```
 
+The world map has a level control (▲ / ▼) that shows one area on its own, from the highest
+to the lowest, so areas stacked under one another (Verdant Hollow under Obmuer Temple) can
+each be seen. Each area map is drawn from that area's own levels plus the shared shell levels
+(`070_UpperShell`) between its lowest and highest items.
+
 Run the extractor first; the floor plans and icons are planned around its output. Re-run
 all three after a game update.
 
