@@ -4,3 +4,8 @@ dist
 samples
 tools/.venv
 __pycache__
+out
+.next
+next-env.d.ts
+public/samples
+*.tsbuildinfo

@@ -1,5 +1,5 @@
 """
-Build src/data/collectibles.json for the qd-collectables site from a Queen's Domain install.
+Build lib/data/collectibles.json for the qd-collectables site from a Queen's Domain install.
 
 The save file only stores world objects by GUID (SavableActorStates: GUID -> state).
 The level maps inside the game's .pak say which GUID belongs to which pickup, where
@@ -228,7 +228,7 @@ def reward_text(npc, amount, counts):
 def main():
     game = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_GAME
     out_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "src", "data", "collectibles.json")
+        os.path.dirname(os.path.abspath(__file__)), "..", "lib", "data", "collectibles.json")
     pak_path = game_pak_path(game)
     pak = Pak(pak_path)
     strings = read_string_table(pak)

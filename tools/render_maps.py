@@ -5,7 +5,7 @@ Outputs (for the Collectibles tab):
   public/maps/world.webp      overview of the whole world, shaded by height
   public/maps/slice_NNN.webp  "floor plans": geometry around a group of collectibles,
                               cut a few metres above them so roofs/ceilings don't hide them
-  src/data/maps.json          image bounds (world units) + which slice each collectible uses
+  lib/data/maps.json          image bounds (world units) + which slice each collectible uses
 
 Reads the pak only (never writes to the game). Needs numpy + Pillow:
     python -m venv tools/.venv
@@ -25,8 +25,8 @@ from qdlib import DEFAULT_GAME, Pak, World, game_pak_path, read_static_mesh
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT_IMG = os.path.join(ROOT, "public", "maps")
-OUT_JSON = os.path.join(ROOT, "src", "data", "maps.json")
-COLLECTIBLES = os.path.join(ROOT, "src", "data", "collectibles.json")
+OUT_JSON = os.path.join(ROOT, "lib", "data", "maps.json")
+COLLECTIBLES = os.path.join(ROOT, "lib", "data", "collectibles.json")
 
 # Levels that aren't part of the playable world (cutscenes, tests, lighting, ocean planes).
 EXCLUDE_LEVELS = ("Intro_", "ShaderCompile", "997_", "998_", "999_", "000_Shared", "990_", "900_",

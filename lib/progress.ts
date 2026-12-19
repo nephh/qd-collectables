@@ -7,8 +7,8 @@
  *   (ChallengeStats / CompletedChallenges). The Challenges file is written immediately,
  *   the world only when the game saves, so it can be ahead.
  */
-import type { SaveFile } from "../gvas/types.ts";
-import data from "../data/collectibles.json";
+import type { SaveFile } from "./gvas/types.ts";
+import data from "./data/collectibles.json";
 
 export interface Collectible {
   /** Stable key: first GUID for world objects, item path for owned items. */
