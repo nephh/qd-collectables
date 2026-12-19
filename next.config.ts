@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   // Type checking is `tsc --noEmit` in the build script (TypeScript 7).
   typescript: { ignoreBuildErrors: true },
+  // Don't write AGENTS.md into the project on `next dev`.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 export default nextConfig;
