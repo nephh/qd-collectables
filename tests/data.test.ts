@@ -25,8 +25,25 @@ describe("collectibles data", () => {
   });
 
   it("has exactly as many entries as the game's challenges count", () => {
-    for (const cat of ["Secret walls", "Weapons", "Accessories", "Throwables", "Fish Wife eggs", "Flying sword relics"]) {
+    for (const cat of ["Secret walls", "Weapons", "Accessories", "Throwables", "Orbewa eggs", "Wind & storm gems"]) {
       expect(DB.items.filter((i) => i.category === cat).length, cat).toBe(DB.challenges[cat].max);
+    }
+  });
+
+  it("measures each item from a save point in its own area, or a level one in the next area", () => {
+    const placed = DB.items.filter((i) => i.loc);
+    const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    for (const it of placed) {
+      expect(it.near, it.id).toBeTruthy();
+      const cp = DB.checkpoints.find((c) => c.name === it.near!.name && c.area === it.near!.area)!;
+      expect(cp, it.near!.name).toBeDefined();
+      const level = (c: { loc: number[] }) => Math.abs(c.loc[2] - it.loc![2]) < 300;
+      if (it.near!.area !== it.area) expect(level(cp), `${it.name} (${it.id})`).toBe(true);
+      // Nothing allowed is nearer.
+      const best = Math.min(...DB.checkpoints.filter((c) => c.area === it.area || level(c)).map((c) => dist(c.loc, it.loc!)));
+      // Rounded by the extractor (Python rounds halves to even), so within half a metre.
+      expect(Math.abs(it.near!.meters - best / 100), it.id).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(it.near!.dz - (it.loc![2] - cp.loc[2]) / 100), it.id).toBeLessThanOrEqual(0.5);
     }
   });
 

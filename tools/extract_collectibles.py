@@ -23,16 +23,16 @@ from qdlib import DEFAULT_GAME, LEVEL_DIR, Package, Pak, game_pak_path, load_pac
 # ---------------------------------------------------------------- categorisation
 # Ordered (category, test on class name / class package path). First match wins.
 CATEGORIES = [
-    ("Fish Wife eggs",       lambda c, p: c.startswith("FishWife_Egg")),
+    ("Orbewa eggs",       lambda c, p: c.startswith("FishWife_Egg")),
     ("Stat upgrades",        lambda c, p: re.search(r"Upgrade_?Pedestal|Upgrade_?Pickup", c) is not None),
-    ("Weapon upgrade unlocks", lambda c, p: c.startswith("WeaponUpgradeUnlock")),
+    ("Data modules", lambda c, p: c.startswith("WeaponUpgradeUnlock")),
     ("Crystal fragments",    lambda c, p: c.startswith("CrystalFragment")),
-    ("Skull key relics",     lambda c, p: c.startswith("SkullKeyRelic")),
+    ("Silver etched skulls",     lambda c, p: c.startswith("SkullKeyRelic")),
     ("Teleporter fragments", lambda c, p: c.startswith("TeleporterFragment")),
     ("Energy cells",         lambda c, p: c.startswith("EnergyCell")),
-    ("Flying sword relics",  lambda c, p: c.startswith("FlyingSword")),
-    ("Book keys",            lambda c, p: c.startswith("BookKey")),
-    ("Fish maiden tiaras",   lambda c, p: c.startswith("FishMaidenTiara")),
+    ("Wind & storm gems",  lambda c, p: c.startswith("FlyingSword")),
+    ("Books",            lambda c, p: c.startswith("BookKey")),
+    ("Ceremonial stone tiaras",   lambda c, p: c.startswith("FishMaidenTiara")),
     ("Chests",               lambda c, p: "Chest" in c),
     ("Secret walls",         lambda c, p: "SecretWall" in c),
     ("Weapons",              lambda c, p: False),   # built from item tags, see ACHIEVEMENT_GROUPS
@@ -57,17 +57,17 @@ ACHIEVEMENT_GROUPS = [
 
 # In-game challenge whose counter matches a category (shown next to it as a cross-check).
 CATEGORY_CHALLENGE = {
-    "Fish Wife eggs": "cha_Quest_Fish",
+    "Orbewa eggs": "cha_Quest_Fish",
     "Chests": "cha_Challenge_AllChests",
     "Secret walls": "cha_Challenge_AllSecretDoors",
     "Treasures": "cha_Item_GotAllTreasures",
-    "Flying sword relics": "cha_Item_AllDashGems",
+    "Wind & storm gems": "cha_Item_AllDashGems",
     **{cat: cha for cat, _, cha in ACHIEVEMENT_GROUPS},
 }
 
 # What an NPC's reward thresholds count, by its reward-counter name.
 NPC_COUNTS = {
-    "SkullDoorRewardCount": "skull key relics handed in",
+    "SkullDoorRewardCount": "skulls handed in",
     "FishWifeQuestRewardCount": "eggs handed in",
     "ChefQuestRewardCount": "meal tickets handed in",
     "LibrarianQuestRewardCount": "% of the bestiary",
@@ -79,17 +79,47 @@ NPC_COUNTS = {
 # comes from how the wall itself is set up.
 
 
+# A save point / teleporter in another area counts as "level" with an item, and can be the
+# one it's measured from, when their heights differ by less than this (cm; 3 m). The site
+# also only mentions a height difference from 3 m.
+LEVEL_CM = 300
+
+
 # Matched (so they don't fall into a later category) but not shown on the site.
 NOT_SHOWN = {"Crystal fragments", "Teleporter fragments", "Coins", "Consumables", "Other equipment"}
 
 
+# Classes that match a category but aren't something you collect (class name, no _C).
+NOT_COLLECTIBLE = {
+    "LIB_BookRecepticle_BP",   # the library's book slots, where the books are placed
+}
+
+
 def categorise(cls, path):
+    if (cls[:-2] if cls.endswith("_C") else cls) in NOT_COLLECTIBLE: return None
     for name, test in CATEGORIES:
         if test(cls, path or ""): return None if name in NOT_SHOWN else name
     return None
 
 
+# Pickups are named after the item they give, as the game names it. These are for pickups
+# that give no named item (chests, ...) or whose in-game name is shared by several
+# (class name without the _C suffix -> name shown on the site).
+DISPLAY_NAMES = {
+    "Chest_Knights": "Knight's Chest",
+    # Four different tiaras, all called "Ceremonial Stone Tiara" in the game; the class
+    # name gives their colours (R = red, W = white).
+    "FishMaidenTiara_RWW_BP": "Ceremonial Stone Tiara (red, white, white)",
+    "FishMaidenTiara_WRR_BP": "Ceremonial Stone Tiara (white, red, red)",
+    "FishMaidenTiara_WRW_BP": "Ceremonial Stone Tiara (white, red, white)",
+    "FishMaidenTiara_WWW_BP": "Ceremonial Stone Tiara (white, white, white)",
+}
+
+
 def pretty(cls):
+    """A readable name from a class name, for pickups the game gives no name."""
+    base = cls[:-2] if cls.endswith("_C") else cls
+    if base in DISPLAY_NAMES: return DISPLAY_NAMES[base]
     s = re.sub(r"_C$", "", cls)
     s = re.sub(r"(_Item)?_?(Bp|BP|Pickup|PickupBP|Pickup_BP|Pickup_Bp|ItemBP|ItemPickup|BP1|Pickup1)$", "", s)
     s = re.sub(r"_(Item|BP|Bp)\b", "", s)
@@ -225,6 +255,24 @@ def main():
                 for path, _ in pkg.decoded(e).get("ItemsToGrant") or []:
                     if path in by_path: pickup_cache[full] = by_path[path]; break
         return pickup_cache[full]
+    granted_names = {}
+
+    def pickup_name(class_path, cls):
+        """The site's name for a world pickup: an override, else the in-game name of the
+        item it grants, else one made from its class name."""
+        base = cls[:-2] if cls.endswith("_C") else cls
+        if base in DISPLAY_NAMES: return DISPLAY_NAMES[base]
+        full = f"{class_path}.{cls}"
+        if full not in granted_names:
+            granted_names[full] = None
+            pkg = load_package(pak, class_path) if class_path.startswith("/Game/") else None
+            e = pkg and main_export(pkg, f"Default__{cls}")
+            grants = (pkg.decoded(e).get("ItemsToGrant") or []) if e else []
+            if grants:
+                name = item_name(pak, strings, grants[0][0])
+                if name != grants[0][0].rsplit(".", 1)[-1]: granted_names[full] = name
+        return granted_names[full] or pretty(cls)
+
     npc_classes = {npc for rs in rewards.values() for npc, *_ in rs}
     npc_places = {}                      # NPC class -> (level, location)
     tagged_pickups = defaultdict(list)   # item path -> world pickups that give it
@@ -283,6 +331,7 @@ def main():
             category = categorise(cls, path)
             if not category: continue
             rec["category"] = category
+            rec["name"] = pickup_name(path, cls)
             if category == "Secret walls":
                 d = pkg.decoded(e)
                 no_count = d.get("Don'tCountForAchievement")
@@ -356,23 +405,39 @@ def main():
     def area_of(level, fallback):
         return map_area.get(level) or group_area.get(level[:1]) or fallback
 
-    # Nearest save point / teleporter for each item (all levels share world space).
+    # Area of each item (all levels share world space): its level's area, else that of
+    # the nearest save point / teleporter in any area.
+    nearest_area = {}
     for it in items:
         if not it["loc"] or not checkpoints:
-            it["near"] = None; it["area"] = area_of(it["map"], ""); continue
+            it["area"] = area_of(it["map"], ""); continue
         best = min(checkpoints, key=lambda c: math.dist(c["loc"], it["loc"]))
-        it["near"] = dict(name=best["name"], area=best["area"], kind=best["kind"],
-                          meters=round(math.dist(best["loc"], it["loc"]) / 100))
+        nearest_area[id(it)] = best["area"]
         it["area"] = area_of(it["map"], best["area"])
 
     # Levels still unresolved: use the most common nearby area so a level reads as one place.
     votes = defaultdict(lambda: defaultdict(int))
     for it in items:
-        if it["near"] and it["map"] not in map_area and it["map"][:1] not in group_area:
-            votes[it["map"]][it["near"]["area"]] += 1
+        if id(it) in nearest_area and it["map"] not in map_area and it["map"][:1] not in group_area:
+            votes[it["map"]][nearest_area[id(it)]] += 1
     for it in items:
         if it["map"] in votes:
             it["area"] = max(votes[it["map"]].items(), key=lambda kv: kv[1])[0]
+
+    # The save point / teleporter each item is measured from: the nearest one in the item's
+    # own area. Areas are stacked and interleaved, so one in another area is often close in
+    # a straight line but right above or below, behind walls. One in another area is still
+    # used when it's nearer and level with the item (less than LEVEL_CM apart in height),
+    # e.g. a chest just through a doorway into the next area.
+    for it in items:
+        if not it["loc"] or not checkpoints:
+            it["near"] = None; continue
+        usable = [c for c in checkpoints
+                  if c["area"] == it["area"] or abs(c["loc"][2] - it["loc"][2]) < LEVEL_CM]
+        best = min(usable or checkpoints, key=lambda c: math.dist(c["loc"], it["loc"]))
+        it["near"] = dict(name=best["name"], area=best["area"], kind=best["kind"],
+                          meters=round(math.dist(best["loc"], it["loc"]) / 100),
+                          dz=round((it["loc"][2] - best["loc"][2]) / 100))
 
     st = os.stat(pak_path)
     out = dict(
