@@ -1,7 +1,8 @@
 "use client";
 /**
- * Two linked maps: a world overview with every item in the category, and a floor plan
- * of the selected item's surroundings (cut just above it). Both label the selected
+ * Two linked maps: a world overview with every item in the category (or one area on its
+ * own, picked with the level control), and a floor plan of the selected item's
+ * surroundings (cut just above it). Both label the selected
  * item's nearest save point and draw a line to it, so you can find the item from a
  * place you can travel to.
  */
@@ -13,9 +14,15 @@ import { createMapView, type Link, type MapImage, type MapView, type Marker } fr
 
 const MAPS = mapsData as unknown as {
   world: MapImage;
+  /** Each area drawn on its own, highest first, so areas stacked under others can be seen. */
+  areas: (MapImage & { name: string })[];
   slices: (MapImage & { level: string; cut: number })[];
   itemSlice: Record<string, number>;
 };
+
+const AREA_NAMES = MAPS.areas.map((a) => a.name);
+/** Level shown on the world map (null = the whole world), kept across categories. */
+let levelSetting: string | null = null;
 
 const pt = (loc: [number, number, number] | number[]) => ({ x: loc[0], y: loc[1] });
 
@@ -67,12 +74,35 @@ function useMapHeight(): number {
   return h;
 }
 
-function Caption({ title, children, hint }: { title: string; children?: ReactNode; hint?: string }) {
+function Caption({ title, children, hint, extra }: { title: string; children?: ReactNode; hint?: string; extra?: ReactNode }) {
   return (
-    <figcaption className="mb-1.5 flex min-w-0 items-baseline gap-2" title={hint}>
-      <span className="shrink-0 font-display text-[17px] text-gilt">{title}</span>
-      <span className="truncate text-[13px] text-ash">{children}</span>
+    <figcaption className="mb-1.5 flex min-h-[30px] min-w-0 items-center gap-2">
+      <span className="flex min-w-0 items-baseline gap-2" title={hint}>
+        <span className="shrink-0 font-display text-[17px] text-gilt">{title}</span>
+        <span className="truncate text-[13px] text-ash">{children}</span>
+      </span>
+      {extra}
     </figcaption>
+  );
+}
+
+/** Up / down a level: the whole world, then each area from the highest to the lowest. */
+function LevelControl({ level, onChange }: { level: string | null; onChange: (l: string | null) => void }) {
+  const order = [null, ...AREA_NAMES];
+  const i = order.indexOf(level);
+  const step = "h-[28px] w-[28px] justify-center px-0 disabled:opacity-35";
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1">
+      <button type="button" className={`btn ${step}`} disabled={i <= 0} onClick={() => onChange(order[i - 1])}
+        title="Up a level" aria-label="Up a level">▲</button>
+      <select aria-label="Level shown on the map" value={level ?? ""} onChange={(e) => onChange(e.target.value || null)}
+        className="h-[28px] max-w-[11rem] rounded-[3px] border border-seam bg-stone px-1.5 text-[13px] text-bone hover:border-brass">
+        <option value="">Whole world</option>
+        {AREA_NAMES.map((a) => <option key={a} value={a}>{a}</option>)}
+      </select>
+      <button type="button" className={`btn ${step}`} disabled={i >= order.length - 1} onClick={() => onChange(order[i + 1])}
+        title="Down a level" aria-label="Down a level">▼</button>
+    </span>
   );
 }
 
@@ -88,16 +118,32 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
   const placed = useMemo(() => items.filter((i) => i.loc), [items]);
   const near = useMemo(() => nearestCheckpoint(selected), [selected]);
 
+  // ---- level: the whole world, or one area on its own. While an area is shown, picking an
+  // item elsewhere goes to that item's area.
+  const [level, setLevelState] = useState<string | null>(() => (levelSetting && AREA_NAMES.includes(levelSetting) ? levelSetting : null));
+  const setLevel = (l: string | null) => { levelSetting = l; setLevelState(l); };
+  useEffect(() => {
+    if (level && selected.loc && selected.area !== level && AREA_NAMES.includes(selected.area)) setLevel(selected.area);
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const area = level ? MAPS.areas.find((a) => a.name === level) ?? null : null;
+
   // ---- world map
   const world = useMemo(() => {
-    const itemMarkers = new Map(placed.map((it) => [it, itemMarker(it, progress, pick, selected)]));
-    const landmarks = DB.checkpoints.map((cp) => checkpointMarker(cp, { label: cp === near, emphasis: cp === near, sel: selected }));
-    const links: Link[] = near && selected.loc ? [{ from: pt(selected.loc), to: pt(near.loc) }] : [];
+    const inView = (a: string) => !area || a === area.name;
+    const itemMarkers = new Map(placed.filter((it) => inView(it.area)).map((it) => [it, itemMarker(it, progress, pick, selected)]));
+    // The selected item, if it's in view, with its nearest save point (which may be just
+    // through a doorway into the next area).
+    const shown = !!selected.loc && inView(selected.area);
+    const isNear = (cp: Checkpoint) => shown && cp === near;
+    const landmarks = DB.checkpoints.filter((cp) => inView(cp.area) || isNear(cp))
+      .map((cp) => checkpointMarker(cp, { label: isNear(cp), emphasis: isNear(cp), sel: selected }));
+    const links: Link[] = near && shown ? [{ from: pt(selected.loc!), to: pt(near.loc) }] : [];
+    const image = area ?? MAPS.world;
     const fit = (v: MapView) => {
-      if (selected.loc) v.fitTo(near ? [pt(selected.loc), pt(near.loc)] : [pt(selected.loc)], MAPS.world.size[0] / 2.5);
+      if (shown) v.fitTo(near ? [pt(selected.loc!), pt(near.loc)] : [pt(selected.loc!)], Math.min(MAPS.world.size[0] / 2.5, image.size[0]));
     };
-    return { itemMarkers, markers: [...landmarks, ...itemMarkers.values()], links, fit };
-  }, [placed, progress, pick, selected, near]);
+    return { image, itemMarkers, markers: [...landmarks, ...itemMarkers.values()], links, fit };
+  }, [placed, progress, pick, selected, near, area]);
 
   // ---- floor plan
   const idx = MAPS.itemSlice[selected.id];
@@ -125,9 +171,12 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
   return (
     <div className="grid gap-3 min-[1250px]:grid-cols-2">
       <figure className="m-0 min-w-0">
-        <Caption title="World map">hover a ◆ for its name, higher ground is lighter</Caption>
+        <Caption title={area ? area.name : "World map"} extra={<LevelControl level={level} onChange={setLevel} />}
+          hint={area ? "This area on its own, without the areas above or below it. Lighter = higher." : undefined}>
+          {area ? "this area only" : "hover a ◆ for its name, higher ground is lighter"}
+        </Caption>
         <div className="frame overflow-hidden p-1">
-          <MapCanvas image={MAPS.world} markers={world.markers} links={world.links} fit={world.fit}
+          <MapCanvas image={world.image} markers={world.markers} links={world.links} fit={world.fit}
             highlight={hovered ? world.itemMarkers.get(hovered) ?? null : null} height={h} />
         </div>
       </figure>

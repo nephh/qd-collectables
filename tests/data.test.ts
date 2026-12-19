@@ -62,12 +62,24 @@ describe("collectibles data", () => {
 describe("rendered maps", () => {
   const maps = JSON.parse(readFileSync("lib/data/maps.json", "utf-8")) as {
     world: { file: string };
+    areas: { name: string; file: string; bounds: number[] }[];
     slices: { file: string; bounds: number[]; cut: number }[];
     itemSlice: Record<string, number>;
   };
 
   it("has an image for the overview and every floor plan", () => {
-    for (const f of [maps.world.file, ...maps.slices.map((s) => s.file)]) expect(existsSync(join("public", "maps", f)), f).toBe(true);
+    for (const f of [maps.world.file, ...maps.areas.map((a) => a.file), ...maps.slices.map((s) => s.file)]) expect(existsSync(join("public", "maps", f)), f).toBe(true);
+  });
+
+  it("draws every area on its own, containing its collectibles and save points", () => {
+    const areas = new Set(DB.items.filter((i) => i.loc).map((i) => i.area));
+    expect(maps.areas.map((a) => a.name).sort()).toEqual([...areas].sort());
+    for (const a of maps.areas) {
+      const [xmin, xmax, ymin, ymax] = a.bounds;
+      const pts = [...DB.items.filter((i) => i.loc && i.area === a.name).map((i) => i.loc!),
+        ...DB.checkpoints.filter((c) => c.area === a.name).map((c) => c.loc)];
+      for (const [x, y] of pts) expect(x >= xmin && x <= xmax && y >= ymin && y <= ymax, a.name).toBe(true);
+    }
   });
 
   it("gives every placed collectible a floor plan that contains it, cut above it", () => {
