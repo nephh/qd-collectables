@@ -14,8 +14,10 @@ const DOT: Record<string, string> = {
   got: "bg-verdigris border-2 border-verdigris",
 };
 
-export function CategoryPanel({ cat, items, progress, showCollected, onShowCollected }: {
+export function CategoryPanel({ cat, items, progress, showCollected, onShowCollected, onToggle }: {
   cat: string; items: Collectible[]; progress: Progress; showCollected: boolean; onShowCollected: (v: boolean) => void;
+  /** Interactive map (no save file): tick or untick an item. */
+  onToggle?: (it: Collectible) => void;
 }) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(() => selectedByCategory.get(cat) ?? null);
@@ -104,7 +106,9 @@ export function CategoryPanel({ cat, items, progress, showCollected, onShowColle
         <button type="button" className="btn" onClick={nextMissing} disabled={!anyMissing} title="Jump to the next item you haven't collected">
           Next missing
         </button>
-        <span className="hidden text-[12.5px] text-ash md:inline">Click an item to see it on the floor plan. Scroll to zoom, drag to pan. ↑ ↓ to move through the list.</span>
+        <span className="hidden text-[12.5px] text-ash md:inline">
+          {onToggle ? "Tick items as you collect them. " : ""}Click an item to see it on the floor plan. Scroll to zoom, drag to pan. ↑ ↓ to move through the list.
+        </span>
       </div>
 
       {selected && <MapPair items={items} progress={progress} selected={selected} hovered={hovered} onPick={(it) => select(it, true)} />}
@@ -134,10 +138,18 @@ export function CategoryPanel({ cat, items, progress, showCollected, onShowColle
                       onClick={() => select(it, false)}
                       onMouseEnter={() => setHovered(it)}
                       onMouseLeave={() => setHovered(null)}>
-                      <td className="w-[30px] py-1 pl-2" title={STATUS_TEXT[st]}>
-                        <span className={`inline-block h-2.5 w-2.5 rounded-full ${DOT[st]}`} />
-                        <span className="sr-only">{STATUS_TEXT[st]}</span>
-                      </td>
+                      {onToggle ? (
+                        <td className="w-[30px] py-1 pl-2" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" checked={st === "got"} onChange={() => onToggle(it)}
+                            aria-label={`${it.name}, ${where.text || it.area}: collected`} title={st === "got" ? "Collected (untick)" : "Tick when collected"}
+                            className="h-[18px] w-[18px] cursor-pointer accent-verdigris align-middle" />
+                        </td>
+                      ) : (
+                        <td className="w-[30px] py-1 pl-2" title={STATUS_TEXT[st]}>
+                          <span className={`inline-block h-2.5 w-2.5 rounded-full ${DOT[st]}`} />
+                          <span className="sr-only">{STATUS_TEXT[st]}</span>
+                        </td>
+                      )}
                       <td className="w-[40px] py-1"><ItemIcon item={it} size={32} className={st === "got" ? "opacity-60" : ""} /></td>
                       <td className="w-[34%] py-1 pr-3 font-medium">{it.name}</td>
                       <td className="py-1 pr-3 text-[14px]" title={where.title}>{where.text}</td>

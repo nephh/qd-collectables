@@ -1,22 +1,26 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import type { SaveFile } from "@/lib/gvas/types.ts";
-import { DB, computeProgress, type ChallengeFile, type Collectible } from "@/lib/progress.ts";
+import { DB, type Collectible, type Progress } from "@/lib/progress.ts";
 import { CategoryPanel } from "./CategoryPanel.tsx";
 import { CategoryIcon, Emblem } from "./icons.tsx";
 
 const CATEGORY_KEY = "qd-category";
 
-/** Show collected items too: one setting for every category, kept across re-uploads. */
-let showCollectedSetting = false;
+/** Show collected items too: one setting for every category, kept across re-uploads. On the
+ * interactive map (no save) it starts on, so ticked items stay in the list to untick. */
+const showCollectedSetting = { save: false, map: true };
 
-export function CollectiblesView({ save, challenges }: { save: SaveFile; challenges: ChallengeFile | null }) {
-  const progress = useMemo(() => computeProgress(save, challenges), [save, challenges]);
+/**
+ * The summary, categories and the selected category. `progress` comes from a save file, or
+ * from ticks (the interactive map for console players), in which case `onToggle` ticks an item.
+ */
+export function CollectiblesView({ progress, onToggle }: { progress: Progress | null; onToggle?: (it: Collectible) => void }) {
+  const mode = progress?.manual ? "map" : "save";
   const [active, setActive] = useState(() => {
     const saved = typeof window !== "undefined" ? window.localStorage.getItem(CATEGORY_KEY) : null;
     return saved && DB.categories.includes(saved) ? saved : DB.categories.includes("Orbewa eggs") ? "Orbewa eggs" : DB.categories[0];
   });
-  const [showCollected, setShowCollected] = useState(showCollectedSetting);
+  const [showCollected, setShowCollected] = useState(showCollectedSetting[mode]);
   useEffect(() => { window.localStorage.setItem(CATEGORY_KEY, active); }, [active]);
 
   const byCat = useMemo(() => {
@@ -44,9 +48,12 @@ export function CollectiblesView({ save, challenges }: { save: SaveFile; challen
             <span className="ml-3 font-sans text-[15px] text-ash">{gotN} of {total} found</span>
           </p>
           <p className="col-note m-0 mt-1 max-w-[95ch] text-[12px] leading-relaxed text-ash sm:text-[12.5px]">
-            Matched against in-game data (game files dated {built}). Distances are straight-line from the nearest
+            {progress.manual
+              ? "Every collectible in the game. Tick them off as you find them; your ticks are kept in this browser. "
+              : `Matched against in-game data (game files dated ${built}). `}
+            Distances are straight-line from the nearest
             save point or teleporter in the same area (or in the next area, if that one is closer and on the same level).
-            {progress.usedChallenges ? "" : " Without the Challenges file, progress since the game last saved isn't shown."}
+            {progress.manual || progress.usedChallenges ? "" : " Without the Challenges file, progress since the game last saved isn't shown."}
           </p>
         </div>
       </section>
@@ -77,8 +84,8 @@ export function CollectiblesView({ save, challenges }: { save: SaveFile; challen
             );
           })}
         </nav>
-        <CategoryPanel key={active} cat={active} items={byCat.get(active)!} progress={progress}
-          showCollected={showCollected} onShowCollected={(v) => { showCollectedSetting = v; setShowCollected(v); }} />
+        <CategoryPanel key={active} cat={active} items={byCat.get(active)!} progress={progress} onToggle={onToggle}
+          showCollected={showCollected} onShowCollected={(v) => { showCollectedSetting[mode] = v; setShowCollected(v); }} />
       </div>
     </div>
   );

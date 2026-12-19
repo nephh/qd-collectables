@@ -84,6 +84,8 @@ export interface Progress {
   unknownDone: Map<string, number>;
   /** A Challenges file was used. */
   usedChallenges: boolean;
+  /** No save file: items are ticked off by hand (see lib/manual.ts). */
+  manual?: boolean;
 }
 
 export interface ChallengeFile {
