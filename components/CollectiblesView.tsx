@@ -44,7 +44,7 @@ export function CollectiblesView({ save, challenges }: { save: SaveFile; challen
             <span className="ml-3 font-sans text-[15px] text-ash">{gotN} of {total} found</span>
           </p>
           <p className="col-note m-0 mt-1 max-w-[95ch] text-[12px] leading-relaxed text-ash sm:text-[12.5px]">
-            Matched against the game data from {DB.source.pak} (game files dated {built}). Distances are straight-line from the nearest
+            Matched against in-game data (game files dated {built}). Distances are straight-line from the nearest
             save point or teleporter in the same area (or in the next area, if that one is closer and on the same level).
             {progress.usedChallenges ? "" : " Without the Challenges file, progress since the game last saved isn't shown."}
           </p>

@@ -458,6 +458,15 @@ def main():
                           meters=round(math.dist(best["loc"], it["loc"]) / 100),
                           dz=round((it["loc"][2] - best["loc"][2]) / 100))
 
+    # Pickups the game hands out as a reward rather than leaving to be found: say how to earn
+    # them instead of a distance from a save point.
+    skulls = sum(i["category"] == "Silver etched skulls" for i in items)
+    rewards = {"PigeonFossil_Pickup": f"Turn in all {skulls} silver etched skulls"}
+    for it in items:
+        if it.get("cls") in rewards:
+            it["near"] = None
+            it["source"] = rewards[it["cls"]]
+
     st = os.stat(pak_path)
     out = dict(
         source=dict(pak=os.path.basename(pak_path), size=st.st_size, mtime=int(st.st_mtime)),
