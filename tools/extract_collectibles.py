@@ -183,6 +183,16 @@ def item_name(pak, strings, path, cache={}):
     return cache[path]
 
 
+def item_icon(pak, path, cache={}):
+    """An item's inventory icon texture (/Game/... object path), or None."""
+    if path not in cache:
+        pkg = load_package(pak, path); name = path.rsplit(".", 1)[-1]
+        e = pkg and main_export(pkg, name)
+        icon = pkg.decoded(e).get("ItemIcon") if e else None
+        cache[path] = icon if isinstance(icon, str) and icon not in ("", "None") else None
+    return cache[path]
+
+
 def read_shop(pak, strings):
     """Item path -> how to buy it."""
     pkg = load_package(pak, "/Game/Blueprints/Shop/Shop")
@@ -255,23 +265,29 @@ def main():
                 for path, _ in pkg.decoded(e).get("ItemsToGrant") or []:
                     if path in by_path: pickup_cache[full] = by_path[path]; break
         return pickup_cache[full]
-    granted_names = {}
+    granted_items = {}
+
+    def granted_item(class_path, cls):
+        """The item (data asset path) a world pickup grants, or None (chests, walls...)."""
+        full = f"{class_path}.{cls}"
+        if full not in granted_items:
+            granted_items[full] = None
+            pkg = load_package(pak, class_path) if class_path.startswith("/Game/") else None
+            e = pkg and main_export(pkg, f"Default__{cls}")
+            grants = (pkg.decoded(e).get("ItemsToGrant") or []) if e else []
+            if grants: granted_items[full] = grants[0][0]
+        return granted_items[full]
 
     def pickup_name(class_path, cls):
         """The site's name for a world pickup: an override, else the in-game name of the
         item it grants, else one made from its class name."""
         base = cls[:-2] if cls.endswith("_C") else cls
         if base in DISPLAY_NAMES: return DISPLAY_NAMES[base]
-        full = f"{class_path}.{cls}"
-        if full not in granted_names:
-            granted_names[full] = None
-            pkg = load_package(pak, class_path) if class_path.startswith("/Game/") else None
-            e = pkg and main_export(pkg, f"Default__{cls}")
-            grants = (pkg.decoded(e).get("ItemsToGrant") or []) if e else []
-            if grants:
-                name = item_name(pak, strings, grants[0][0])
-                if name != grants[0][0].rsplit(".", 1)[-1]: granted_names[full] = name
-        return granted_names[full] or pretty(cls)
+        item = granted_item(class_path, cls)
+        if item:
+            name = item_name(pak, strings, item)
+            if name != item.rsplit(".", 1)[-1]: return name
+        return pretty(cls)
 
     npc_classes = {npc for rs in rewards.values() for npc, *_ in rs}
     npc_places = {}                      # NPC class -> (level, location)
@@ -332,6 +348,8 @@ def main():
             if not category: continue
             rec["category"] = category
             rec["name"] = pickup_name(path, cls)
+            granted = granted_item(path, cls)
+            rec["icon"] = item_icon(pak, granted) if granted else None
             if category == "Secret walls":
                 d = pkg.decoded(e)
                 no_count = d.get("Don'tCountForAchievement")
@@ -364,6 +382,7 @@ def main():
                 loc=first["loc"] if first else (npc_at[1][1] if npc_at else None),
                 hint=first["hint"] if first else "",
                 source="; ".join(dict.fromkeys(sources)) or "Chest, enemy drop or other",
+                icon=item_icon(pak, t["path"]),
             )
             items.append(rec)
 

@@ -28,6 +28,8 @@ export interface Collectible {
   owned?: string;
   /** How to get an owned-type item: world, shop, NPC reward... */
   source?: string;
+  /** Inventory icon texture (/Game/... path); the site serves it as /icons/<name>.webp. Chests and walls have none. */
+  icon?: string | null;
   /** Wall opened by a switch: the save doesn't record it per wall. */
   switch?: boolean;
 }
