@@ -98,7 +98,8 @@ export function categoryNotes(cat: string, items: Collectible[], progress: Progr
     if (c.forced) notes.push({ kind: "text", text: "The challenge is complete, so everything here counts as collected." });
   }
   if (items.some((i) => i.owned)) {
-    notes.push({ kind: "text", text: "The game counts items you own, however you got them (found, bought, rewarded). Status comes from your inventory." });
+    notes.push({ kind: "text", text: "The game counts items you own, however you got them (found, bought, rewarded)." +
+      (progress.manual ? "" : " Status comes from your inventory.") });
   }
   const unknown = items.filter((i) => progress.status.get(i) === "unknown");
   if (unknown.length) {

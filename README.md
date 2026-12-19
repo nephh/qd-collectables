@@ -40,6 +40,14 @@ React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
     above it cut away so roofs and ceilings don't hide it.
   - Both draw a line from the item to its nearest save point. Clicking a marker selects the
     item and scrolls the list to it; hovering a row highlights its marker.
+- **Interactive map for console players** (no save file): a *Console player?* box on the
+  landing page opens every collectible on the same maps and lists, with a checkbox on each row
+  to tick items off by hand. Ticks are kept in the browser (localStorage `qd-ticked`, item ids;
+  ids that disappear after a game update are dropped). The header has **Clear ticks** (click
+  twice) and **Open a save file**, which switches to the normal save view. `/?map` opens it
+  directly, so it can be linked to. The progress comes from `lib/manual.ts`, the same shape
+  `computeProgress` returns, so the rest of the page is shared; challenge counters and
+  "can't tell" don't apply there.
 - **Phones and tablets:** the sidebar becomes a horizontal strip and the maps stack.
 
 ## Running it
@@ -202,6 +210,7 @@ lib/
   load.ts              picks world saves and the Challenges file from the chosen files
   files.ts             reading picked and dropped files and folders
   progress.ts          collected / missing rules (no DOM)
+  manual.ts            progress from ticks, for the interactive map (no save file)
   view.ts              what the page says about items: distances, badges, grouping, search
   data/                generated game data (collectibles.json, maps.json)
 public/                generated icons, art and maps

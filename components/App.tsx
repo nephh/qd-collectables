@@ -1,11 +1,14 @@
 "use client";
 /**
  * The whole page: the landing page until a world save is open, then the header and the
- * collectibles. Files are read in the browser only.
+ * collectibles. Files are read in the browser only. Without a save (console players), the
+ * interactive map shows every collectible to tick off by hand; ?map opens it directly.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { droppedFiles, readFiles } from "@/lib/files.ts";
 import { classifyFiles, type LoadedSet } from "@/lib/load.ts";
+import { loadTicks, manualProgress, saveTicks } from "@/lib/manual.ts";
+import { computeProgress, type Collectible } from "@/lib/progress.ts";
 import { CollectiblesView } from "./CollectiblesView.tsx";
 import { Emblem } from "./icons.tsx";
 import { Landing } from "./Landing.tsx";
@@ -18,6 +21,9 @@ export function App() {
   const [note, setNote] = useState<Note>(null);
   const [landingError, setLandingError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [mapMode, setMapModeState] = useState(false);
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set());
+  const [confirmClear, setConfirmClear] = useState(false);
   const loadedRef = useRef<LoadedSet | null>(null);
   loadedRef.current = loaded;
 
@@ -25,8 +31,37 @@ export function App() {
   const folderInput = useRef<HTMLInputElement>(null);
   const challengesInput = useRef<HTMLInputElement>(null);
 
+  /** The interactive map, reflected in the URL (?map) so it can be linked to and survives a refresh. */
+  const setMapMode = useCallback((on: boolean) => {
+    setMapModeState(on);
+    const url = new URL(location.href);
+    if (on) url.searchParams.set("map", ""); else url.searchParams.delete("map");
+    history.replaceState(null, "", url.toString().replace("map=", "map"));
+    if (on) window.scrollTo({ top: 0 });
+  }, []);
+  useEffect(() => {
+    setTicked(loadTicks(window.localStorage));
+    if (new URLSearchParams(location.search).has("map")) setMapModeState(true);
+  }, []);
+  const toggle = useCallback((it: Collectible) => {
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(it.id)) next.add(it.id);
+      saveTicks(window.localStorage, next);
+      return next;
+    });
+    setConfirmClear(false);
+  }, []);
+  const clearTicks = () => {
+    if (!confirmClear) { setConfirmClear(true); return; }
+    setTicked(new Set());
+    saveTicks(window.localStorage, new Set());
+    setConfirmClear(false);
+  };
+
   const openFiles = useCallback(async (files: File[]) => {
     if (!files.length) return;
+    setMapMode(false);
     const set = classifyFiles(await readFiles(files));
     const current = loadedRef.current;
     if (!set.worlds.length && set.challenges && current) {
@@ -48,7 +83,7 @@ export function App() {
     setLandingError(null);
     setUseChallenges(set.challenges !== null);
     setNote(null);
-  }, []);
+  }, [setMapMode]);
 
   /** The "Add Challenges file" button: read it and add it to the open world save. */
   const addChallenges = useCallback(async (files: File[]) => {
@@ -87,6 +122,10 @@ export function App() {
 
   const world = loaded?.worlds[0];   // the newest, if several were picked
   const hasChallenges = loaded?.challenges != null;
+  const challengeData = useChallenges ? loaded?.challenges?.data ?? null : null;
+  const progress = useMemo(() => (world ? computeProgress(world.save, challengeData) : null), [world, challengeData]);
+  const manual = useMemo(() => manualProgress(ticked), [ticked]);
+  const showMap = mapMode && !loaded;
   const pickedFiles = (input: HTMLInputElement | null, then: (f: File[]) => Promise<void>) => {
     if (!input) return;
     void then([...(input.files ?? [])]);
@@ -97,7 +136,7 @@ export function App() {
     <>
       <header className="z-10 border-b border-seam bg-crypt/92 backdrop-blur md:sticky md:top-0">
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-x-5 gap-y-2 px-5 py-2.5">
-          <a href="." className="flex items-center gap-2.5 no-underline" onClick={(e) => { if (loaded) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); } }}>
+          <a href="/" className="flex items-center gap-2.5 no-underline" onClick={(e) => { if (loaded) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); } }}>
             <img src="/art/emblem.webp" alt="" className="h-8 w-8" />
             <span className="font-display text-[19px] leading-none text-bone">Queen&rsquo;s Domain <span className="hidden text-ash sm:inline">Missing Collectibles</span></span>
           </a>
@@ -129,6 +168,22 @@ export function App() {
               )}
             </div>
           )}
+          {showMap && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="font-semibold">Interactive map</span>
+              <span className="text-[13px] text-ash">Your ticks are kept in this browser.</span>
+              <button type="button" className={`btn ${confirmClear ? "border-blood text-blood" : ""}`} onClick={clearTicks}
+                onBlur={() => setConfirmClear(false)} disabled={!ticked.size && !confirmClear}>
+                {confirmClear ? `Untick all ${ticked.size}? Click again` : "Clear ticks"}
+              </button>
+            </div>
+          )}
+          {showMap && (
+            <button type="button" className="btn ml-auto" onClick={() => fileInput.current?.click()}
+              title="On PC? Open World0.sav to see your progress from the save instead">
+              Open a save file
+            </button>
+          )}
           {loaded && (
             <button type="button" className="btn ml-auto" onClick={() => fileInput.current?.click()}
               title="After the game has saved, pick World0.sav again (and Challenges with it) to see your latest progress">
@@ -141,11 +196,14 @@ export function App() {
         <input ref={challengesInput} type="file" hidden onChange={(e) => pickedFiles(e.currentTarget, addChallenges)} />
       </header>
 
-      <main className={`mx-auto w-full max-w-[1480px] px-5 pt-5 ${loaded ? "pb-14" : "pb-3"} ${dragging ? "outline-2 outline-dashed -outline-offset-8 outline-brass" : ""}`}>
+      <main className={`mx-auto w-full max-w-[1480px] px-5 pt-5 ${loaded || showMap ? "pb-14" : "pb-3"} ${dragging ? "outline-2 outline-dashed -outline-offset-8 outline-brass" : ""}`}>
         {loaded && world ? (
-          <CollectiblesView save={world.save} challenges={useChallenges ? loaded.challenges?.data ?? null : null} />
+          <CollectiblesView progress={progress} />
+        ) : showMap ? (
+          <CollectiblesView progress={manual} onToggle={toggle} />
         ) : (
-          <Landing error={landingError} onPickWorld={() => fileInput.current?.click()} onPickFolder={() => folderInput.current?.click()} />
+          <Landing error={landingError} onPickWorld={() => fileInput.current?.click()} onPickFolder={() => folderInput.current?.click()}
+            onOpenMap={() => setMapMode(true)} />
         )}
       </main>
       {dragging && (
