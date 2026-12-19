@@ -28,7 +28,7 @@ export { actorStates } from "./progress.ts";
 export function renderCollectibles(view: HTMLElement, save: SaveFile, challenges: ChallengeFile | null = null): void {
   const progress = computeProgress(save, challenges);
   if (!progress) {
-    view.append(el("p", "muted", "This file has no world state. Open World0.sav (or a backup/suspend copy) to see collectibles."));
+    view.append(el("p", "muted", "This file has no world state. Open World0.sav to see collectibles."));
     return;
   }
   const got = (i: Collectible) => progress.status.get(i) === "got";

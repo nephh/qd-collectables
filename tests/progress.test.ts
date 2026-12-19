@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DB, computeProgress, readChallengeFile, type Collectible } from "../src/ui/progress.ts";
-import { classifyFiles } from "../src/load.ts";
+import { MAIN_WORLD_NAME, classifyFiles } from "../src/load.ts";
 import { fakeChallenges, fakeWorld } from "./helpers.ts";
 
 const inCat = (cat: string) => DB.items.filter((i) => i.category === cat);
@@ -86,5 +86,11 @@ describe("file classification", () => {
     expect(set.worlds).toEqual([]);
     expect(set.challenges).toBeNull();
     expect(set.skipped).toEqual(["steam_autocloud.vdf", "empty"]);
+  });
+
+  it("offers only the main world saves, named WorldN.sav", () => {
+    for (const name of ["World0.sav", "world12.SAV"]) expect(MAIN_WORLD_NAME.test(name), name).toBe(true);
+    for (const name of ["World0_backup.sav", "World0_backup_1.sav", "World0 - Copy.sav", "World.sav", "World0.sav.bak", "System0.sav"])
+      expect(MAIN_WORLD_NAME.test(name), name).toBe(false);
   });
 });

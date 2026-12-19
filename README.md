@@ -18,7 +18,7 @@ the right files by their contents, not their names:
 
 | File | What it gives |
 |---|---|
-| `World0.sav` (and backups / suspend saves) | Which world objects are collected, your inventory, and the game's progress counters. The newest one is shown by default; a menu switches between them. |
+| `World0.sav`, `World1.sav`, … | Which world objects are collected, your inventory, and the game's progress counters. Only files named exactly `World<number>.sav` are listed; backups such as `World0_backup.sav` are left out. With more than one, the newest is shown by default and a menu switches between them. |
 | `Challenges` | The game's challenge progress. It is written as soon as you complete something, while `World0.sav` is only written when the game saves, so it can be ahead. It's shared by every save slot, so there's a switch to ignore it if you started a new game. |
 
 Choosing the whole folder is easiest. Choosing or dropping `World0.sav` and `Challenges`
