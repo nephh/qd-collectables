@@ -2,7 +2,9 @@
 import { useState } from "react";
 import { Emblem } from "./icons.tsx";
 
-const SAVE_PATH = "%LOCALAPPDATA%\\QueensDomain\\Saved\\SaveGames\\<your Steam ID>\\";
+// What Copy path puts on the clipboard: a path File Explorer and the file picker open as is.
+// The Steam ID folder inside it is shown on the page but left out, since it differs per player.
+const SAVE_PATH = "%LOCALAPPDATA%\\QueensDomain\\Saved\\SaveGames";
 
 export function Landing({ error, onPickWorld, onPickFolder }: { error: string | null; onPickWorld: () => void; onPickFolder: () => void }) {
   const [copied, setCopied] = useState(false);
@@ -40,10 +42,13 @@ export function Landing({ error, onPickWorld, onPickFolder }: { error: string | 
             <div className="min-w-0 flex-1">
               <p className="m-0 font-semibold">Your saves are in</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <code className="block min-w-0 select-all break-all rounded-[3px] border border-seam bg-crypt px-2.5 py-1.5 text-[13px] text-bone">{SAVE_PATH}</code>
+                <code className="block min-w-0 break-all rounded-[3px] border border-seam bg-crypt px-2.5 py-1.5 text-[13px] text-bone">
+                  <span className="select-all">{SAVE_PATH}</span>
+                  <span className="select-none text-ash">\&lt;your Steam ID&gt;\</span>
+                </code>
                 <button type="button" className="btn" onClick={copy}>{copied ? "Copied" : "Copy path"}</button>
               </div>
-              <p className="m-0 mt-1.5 text-[13.5px] text-ash">Paste that into the picker&rsquo;s address bar.</p>
+              <p className="m-0 mt-1.5 text-[13.5px] text-ash">Paste it into the address bar of File Explorer or the file picker, then open the folder named with your Steam ID (a long number).</p>
             </div>
           </li>
           <li className="flex gap-4">
