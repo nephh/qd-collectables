@@ -1,4 +1,4 @@
-import type { Property, SaveFile, Value } from "../src/gvas/index.ts";
+import type { Property, SaveFile, Value } from "../lib/gvas/index.ts";
 
 const prop = (name: string, value: Value): Property => ({ name, type: "MapProperty", arrayIndex: 0, propGuid: null, value });
 const str = (v: string): Value => ({ kind: "str", v });

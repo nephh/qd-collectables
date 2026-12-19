@@ -5,7 +5,7 @@
  * and other copies aren't listed.
  */
 import { readSave, type SaveFile } from "./gvas/index.ts";
-import { isWorldSave, readChallengeFile, type ChallengeFile } from "./ui/progress.ts";
+import { isWorldSave, readChallengeFile, type ChallengeFile } from "./progress.ts";
 
 export interface InputFile {
   name: string;

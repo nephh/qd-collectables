@@ -5,9 +5,9 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readSave, type Property, type Value } from "../src/gvas/index.ts";
-import { classifyFiles } from "../src/load.ts";
-import { DB, computeProgress } from "../src/ui/progress.ts";
+import { readSave, type Property, type Value } from "../lib/gvas/index.ts";
+import { classifyFiles } from "../lib/load.ts";
+import { DB, computeProgress } from "../lib/progress.ts";
 
 function saveDir(): string | null {
   if (process.env.QD_SAVE_DIR) return process.env.QD_SAVE_DIR;

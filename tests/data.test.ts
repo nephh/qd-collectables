@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DB } from "../src/ui/progress.ts";
+import { DB } from "../lib/progress.ts";
 
 const REMOVED = ["Crystal fragments", "Teleporter fragments", "Coins", "Consumables", "Other equipment"];
 
@@ -53,7 +53,7 @@ describe("collectibles data", () => {
 });
 
 describe("rendered maps", () => {
-  const maps = JSON.parse(readFileSync("src/data/maps.json", "utf-8")) as {
+  const maps = JSON.parse(readFileSync("lib/data/maps.json", "utf-8")) as {
     world: { file: string };
     slices: { file: string; bounds: number[]; cut: number }[];
     itemSlice: Record<string, number>;

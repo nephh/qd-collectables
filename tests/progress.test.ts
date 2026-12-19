@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DB, computeProgress, readChallengeFile, type Collectible } from "../src/ui/progress.ts";
-import { MAIN_WORLD_NAME, classifyFiles } from "../src/load.ts";
+import { DB, computeProgress, readChallengeFile, type Collectible } from "../lib/progress.ts";
+import { MAIN_WORLD_NAME, classifyFiles } from "../lib/load.ts";
 import { fakeChallenges, fakeWorld } from "./helpers.ts";
 
 const inCat = (cat: string) => DB.items.filter((i) => i.category === cat);
