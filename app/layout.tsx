@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Alegreya_Sans, IM_Fell_English } from "next/font/google";
 import type { ReactNode } from "react";
@@ -22,6 +23,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <footer className="mt-auto border-t border-seam/70 px-5 py-4 text-center text-xs text-ash">
           Unofficial fan tool. Not affiliated with the developers of Queen&rsquo;s Domain. Game art &copy; its owners.
         </footer>
+        {/* Vercel Web Analytics: page views only, no cookies. Save files never leave the browser. */}
+        <Analytics />
       </body>
     </html>
   );
