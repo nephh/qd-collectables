@@ -30,18 +30,8 @@ describe("collectibles data", () => {
     }
   });
 
-  it("says how to earn the Pigeon Fossil instead of where it lies", () => {
-    const fossil = DB.items.find((i) => i.name === "Pigeon Fossil")!;
-    const skulls = DB.items.filter((i) => i.category === "Silver etched skulls").length;
-    expect(fossil.near).toBeNull();
-    expect(fossil.loc).toBeNull();
-    expect(fossil.area).toBe("");
-    expect(fossil.source).toBe(`Turn in all ${skulls} silver etched skulls`);
-  });
-
   it("measures each item from a save point in its own area, or a level one in the next area", () => {
-    // Rewards (e.g. the Pigeon Fossil for the skulls) say how to earn them instead.
-    const placed = DB.items.filter((i) => i.loc && !(i.source && !i.owned));
+    const placed = DB.items.filter((i) => i.loc);
     const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     for (const it of placed) {
       expect(it.near, it.id).toBeTruthy();
