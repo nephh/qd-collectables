@@ -45,6 +45,8 @@ describe.skipIf(!saves.length)("real saves", () => {
 
   it("finds the world saves and the Challenges file in the save folder", () => {
     expect(set.worlds.map((w) => w.name)).toContain("World0.sav");
+    for (const w of set.worlds) expect(w.name).toMatch(/^World\d+\.sav$/i);
+    for (const n of names.filter((n) => /^World\d+_backup/i.test(n))) expect(set.otherWorlds).toContain(n);
     expect(set.challenges).not.toBeNull();
     expect(set.skipped).toContain("steam_autocloud.vdf");
   });

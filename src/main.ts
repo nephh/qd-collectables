@@ -30,7 +30,9 @@ async function openFiles(files: File[]): Promise<void> {
   if (!files.length) return;
   const set = classifyFiles(await readFiles(files));
   if (!set.worlds.length) {
-    const what = set.challenges ? "Only the Challenges file was found." : "None of these are Queen's Domain saves.";
+    const what = set.otherWorlds.length
+      ? `Only backup or renamed world saves were found (${set.otherWorlds.join(", ")}); just the game's own WorldN.sav files are read.`
+      : set.challenges ? "Only the Challenges file was found." : "None of these are Queen's Domain saves.";
     showLandingError(`${what} Choose the save folder, or include World0.sav.`);
     return;
   }
