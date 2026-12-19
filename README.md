@@ -1,15 +1,20 @@
 # Queen's Domain – Missing Collectibles
 
 A website that shows where your remaining Queen's Domain collectibles are. Choose your
-save folder; it reads your saves in the browser (never changes or uploads them) and
-lists every missing collectible on a generated map of the game world.
+world save; it reads your saves in the browser (never changes or uploads them) and
+lists every missing collectible, with its in-game icon, on a generated map of the game world.
+
+Built with Next.js (App Router, static export), React and Tailwind CSS.
 
 ```sh
 npm install
 npm run dev        # http://localhost:5173
 npm test
-npm run build      # static site in dist/
+npm run build      # type-checks, then writes the static site to out/ (host it anywhere)
 ```
+
+Unofficial fan tool, not affiliated with the developers of Queen's Domain. The icons and
+emblem are the game's own art, extracted from your install (see below).
 
 ## Which files it reads
 
@@ -18,7 +23,7 @@ the right files by their contents, not their names:
 
 | File | What it gives |
 |---|---|
-| `World0.sav`, `World1.sav`, … | Which world objects are collected, your inventory, and the game's progress counters. Only files named exactly `World<number>.sav` are listed; backups such as `World0_backup.sav` are left out. With more than one, the newest is shown by default and a menu switches between them. |
+| `World0.sav`, `World1.sav`, … | Which world objects are collected, your inventory, and the game's progress counters. Only files named exactly `World<number>.sav` are listed; backups such as `World0_backup.sav` are left out. With more than one, the newest is shown. |
 | `Challenges` | The game's challenge progress. It is written as soon as you complete something, while `World0.sav` is only written when the game saves, so it can be ahead. It's shared by every save slot, so there's a switch to ignore it if you started a new game. |
 
 The main button picks `World0.sav`; once it's open, an **Add Challenges file** button
@@ -47,30 +52,37 @@ Crystal fragments, teleporter fragments, coins and consumables aren't shown.
 
 ## Game data and maps
 
-`src/data/collectibles.json`, `src/data/maps.json` and `public/maps/*.webp` are generated
-from the installed game. The scripts only read the game's `.pak`:
+`lib/data/collectibles.json`, `lib/data/maps.json`, `public/maps/*.webp`, `public/icons/*.webp`
+and `public/art/*.webp` are generated from the installed game. The scripts only read the
+game's `.pak`:
 
 ```sh
 python -I tools/extract_collectibles.py "D:\SteamLibrary\steamapps\common\QueensDomain"
 python -m venv tools/.venv
 tools/.venv/Scripts/python -m pip install numpy pillow
 tools/.venv/Scripts/python tools/render_maps.py "D:\SteamLibrary\steamapps\common\QueensDomain"
+tools/.venv/Scripts/python tools/extract_icons.py "D:\SteamLibrary\steamapps\common\QueensDomain"
 ```
 
-Run the extractor first; the floor plans are planned around its output. Re-run both
-after a game update.
+Run the extractor first; the floor plans and icons are planned around its output. Re-run
+all three after a game update.
 
 ## Layout
 
 ```
-src/gvas/          read-only Unreal save (GVAS) parser
-src/load.ts        picks world saves and the Challenges file from the chosen files
-src/ui/progress.ts collected/missing rules (no DOM; tested)
-src/ui/collectibles.ts, mapview.ts   the page: categories, lists, pan/zoom maps
-tools/             game-data extractor and map renderer (Python)
-tests/             rules (synthetic saves), game data and maps, and your real saves
+app/               Next.js layout (fonts, footer), page and Tailwind theme (globals.css)
+components/        the page: App (loading files, header), Landing, CollectiblesView
+                   (summary, categories), CategoryPanel (notes, search, list), map/ (pan/zoom maps)
+lib/gvas/          read-only Unreal save (GVAS) parser
+lib/load.ts        picks world saves and the Challenges file from the chosen files
+lib/progress.ts    collected/missing rules (no DOM; tested)
+lib/view.ts        what the page says about items and categories (no DOM; shared)
+lib/data/          generated game data
+tools/             game-data extractor, map renderer and icon extractor (Python)
+tests/             rules (synthetic saves), game data, maps and icons, and your real saves
 ```
 
 Tests read real saves from `QD_SAVE_DIR`, or by default the game's save folder (read-only),
 and skip those checks if there are none. For development, copy saves into the gitignored
-`samples/` folder and open `?load=/samples/World0.sav,/samples/Challenges.sav&cat=Accessories`.
+`samples/` folder (`npm run dev` serves a copy; `npm run build` never includes it) and open
+`?load=/samples/World0.sav,/samples/Challenges.sav&cat=Accessories`.

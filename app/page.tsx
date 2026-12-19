@@ -1,5 +1,5 @@
-import { DB } from "@/lib/progress.ts";
+import { App } from "@/components/App.tsx";
 
 export default function Page() {
-  return <main className="p-8 text-amber-200">{DB.items.length} collectibles</main>;
+  return <App />;
 }

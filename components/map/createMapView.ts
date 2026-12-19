@@ -21,6 +21,8 @@ export interface Marker {
   label?: string;
   /** Hover tooltip; the first line is shown in bold. */
   title: string;
+  /** Icon shown in the tooltip. */
+  icon?: string | null;
   selected?: boolean;
   /** Draw larger and on top (e.g. the selected item's nearest save point). */
   emphasis?: boolean;
@@ -40,6 +42,8 @@ export interface MapView {
   /** Frame a set of world positions, with a margin, never zooming in closer than `minWidthPx` image pixels. */
   fitTo(points: { x: number; y: number }[], minWidthPx?: number): void;
   highlight(m: Marker | null): void;
+  /** Stop watching the element's size (when it's removed). */
+  destroy(): void;
 }
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
@@ -57,7 +61,7 @@ export function createMapView(img: MapImage, markers: Marker[], opts: { height?:
   wrap.className = "mapview";
   wrap.style.height = `${opts.height ?? 420}px`;
   const root = svg("svg", { preserveAspectRatio: "xMidYMid meet" });
-  root.append(svg("image", { href: `${import.meta.env.BASE_URL}maps/${img.file}`, x: 0, y: 0, width: W, height: H }));
+  root.append(svg("image", { href: `/maps/${img.file}`, x: 0, y: 0, width: W, height: H }));
   const linkLayer = svg("g", { class: "links" });
   const layer = svg("g");
   root.append(linkLayer, layer);
@@ -124,6 +128,11 @@ export function createMapView(img: MapImage, markers: Marker[], opts: { height?:
   function showTip(m: Marker, ev: PointerEvent) {
     const [head, ...rest] = m.title.split("\n");
     tip.replaceChildren();
+    if (m.icon) {
+      const i = document.createElement("img");
+      i.src = m.icon; i.alt = ""; i.className = "map-tip-icon";
+      tip.append(i);
+    }
     const b = document.createElement("strong");
     b.textContent = head;
     tip.append(b);
@@ -241,11 +250,12 @@ export function createMapView(img: MapImage, markers: Marker[], opts: { height?:
   const whenSized = (go: () => void) => {
     if (wrap.clientWidth > 0) { pending = null; go(); } else pending = go;
   };
-  new ResizeObserver(() => {
+  const observer = new ResizeObserver(() => {
     if (pending && wrap.clientWidth > 0) { const p = pending; pending = null; p(); }
     else vh = vw * aspect();
     apply();
-  }).observe(wrap);
+  });
+  observer.observe(wrap);
   fit();
   apply();
 
@@ -274,6 +284,7 @@ export function createMapView(img: MapImage, markers: Marker[], opts: { height?:
         apply();
       });
     },
+    destroy() { observer.disconnect(); },
     highlight(m) {
       hl?.classList.remove("hl");
       hl = m ? items.find((i) => i.m === m)?.g ?? null : null;

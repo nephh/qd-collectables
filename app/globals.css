@@ -1,1 +1,97 @@
 @import "tailwindcss";
+
+/* Colours from the game's art: dark earth, aged brass, bone. */
+@theme {
+  --color-crypt: #16120d;       /* page */
+  --color-vault: #211b14;       /* panels */
+  --color-stone: #2b241b;       /* raised / selected */
+  --color-seam: #3b3226;        /* hairlines */
+  --color-brass: #b8954f;       /* frames, accents */
+  --color-gilt: #e3c47e;        /* highlights */
+  --color-bone: #ebe1ca;        /* text */
+  --color-ash: #a2957b;         /* secondary text */
+  --color-ember: #e0733b;       /* missing */
+  --color-verdigris: #72a78e;   /* collected */
+  --color-sulphur: #d4ad3e;     /* can't tell */
+  --color-blood: #e0675a;       /* errors */
+
+  --font-display: var(--font-fell), "Iowan Old Style", Georgia, serif;
+  --font-sans: var(--font-alegreya), "Segoe UI", system-ui, sans-serif;
+}
+
+@layer base {
+  html { color-scheme: dark; }
+  body {
+    @apply bg-crypt text-bone font-sans antialiased;
+    font-size: 15px;
+    /* Alegreya and Fell default to old-style figures; lining ones read better in data. */
+    font-variant-numeric: lining-nums;
+    /* A faint warm vignette, like torchlight on stone. */
+    background-image: radial-gradient(ellipse 120% 70% at 50% -10%, #2a2016 0%, transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection { background: #b8954f55; }
+  :focus-visible { outline: 2px solid var(--color-gilt); outline-offset: 2px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  code { @apply font-mono text-[0.85em] text-gilt; }
+}
+
+@layer components {
+  /* Brass-framed panel: a double rule, used for the maps and the landing reliquary. */
+  .frame {
+    @apply relative rounded-[3px] border border-brass/55 bg-vault;
+    box-shadow: inset 0 0 0 3px var(--color-vault), inset 0 0 0 4px #b8954f2e, 0 10px 30px -12px #000;
+  }
+  .btn {
+    @apply inline-flex items-center gap-2 rounded-[3px] border border-seam bg-stone px-3.5 py-1.5 text-sm text-bone transition-colors;
+  }
+  .btn:hover:not(:disabled) { @apply border-brass text-gilt; }
+  .btn-primary {
+    @apply border-brass bg-brass text-crypt font-semibold;
+    background-image: linear-gradient(180deg, #d2b26b 0%, #b8954f 55%, #9a7a3d 100%);
+  }
+  .btn-primary:hover:not(:disabled) { @apply text-crypt; filter: brightness(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---- maps (markup built by components/map/createMapView.ts) ---- */
+.mapview { position: relative; overflow: hidden; background: #0e0c09; touch-action: none; cursor: grab; }
+.mapview.dragging { cursor: grabbing; }
+.mapview svg { width: 100%; height: 100%; display: block; user-select: none; }
+/* The renders are cool blue-grey; warm them towards the page without touching the markers. */
+.mapview image { filter: sepia(0.55) saturate(0.85) brightness(0.95); }
+.map-ctrls { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.map-ctrls button {
+  width: 30px; height: 30px; padding: 0; border-radius: 3px; font-size: 16px; line-height: 1;
+  background: rgba(22, 18, 13, 0.85); color: var(--color-bone); border: 1px solid #b8954f66;
+}
+.map-ctrls button:hover { border-color: var(--color-gilt); color: var(--color-gilt); }
+.mk circle { stroke: #0e0c09; }
+.mk.missing circle { fill: var(--color-ember); }
+.mk.unknown circle { fill: var(--color-sulphur); }
+.mk.got circle { fill: var(--color-verdigris); opacity: 0.75; }
+.mk.sel circle, .mk.hl circle { stroke: #fff6dc; opacity: 1; }
+.mk rect { fill: var(--color-brass); stroke: #0e0c09; }
+.mk.em rect { fill: var(--color-gilt); stroke: #fff6dc; }
+.mk circle.hit { fill: transparent !important; stroke: none !important; opacity: 1; }
+.mk:hover rect { fill: var(--color-gilt); }
+.links line { stroke: #fff6dc; opacity: 0.85; fill: none; pointer-events: none; }
+.mk text { fill: #fff6dc; stroke: #0e0c09; paint-order: stroke; font-family: var(--font-sans); font-weight: 700; pointer-events: none; }
+.map-tip {
+  position: absolute; z-index: 2; pointer-events: none; max-width: 270px; padding: 7px 10px 7px; border-radius: 3px;
+  background: rgba(22, 18, 13, 0.96); color: var(--color-bone); border: 1px solid #b8954f80; font-size: 12.5px; line-height: 1.4;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.map-tip strong { display: block; font-size: 13.5px; color: var(--color-gilt); }
+.map-tip div { color: var(--color-ash); }
+.map-tip-icon { float: left; width: 34px; height: 34px; margin: 0 8px 2px 0; }
+
+/* The one entrance: the rosette settles into place on the landing page. */
+@keyframes emblem-in {
+  from { opacity: 0; transform: rotate(-14deg) scale(0.92); filter: brightness(0.6); }
+  to { opacity: 1; transform: none; filter: none; }
+}
