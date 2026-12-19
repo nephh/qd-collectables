@@ -54,6 +54,18 @@ describe("collectibles data", () => {
     }
   });
 
+  it("calls every chest a chest, and names the key a locked one needs, with its icon", () => {
+    const chests = DB.items.filter((i) => i.category === "Chests");
+    for (const c of chests) expect(c.name).toBe("Chest");
+    const locked = chests.filter((c) => c.key);
+    expect(locked.length).toBeGreaterThan(0);
+    for (const c of locked) {
+      expect(c.key, c.id).toMatch(/Key$/);
+      expect(existsSync(join("public", "icons", `${c.keyIcon!.split(".").pop()}.webp`)), c.key).toBe(true);
+    }
+    expect(DB.items.filter((i) => i.key && i.category !== "Chests")).toEqual([]);
+  });
+
   it("says where to get every item that isn't placed in the world", () => {
     for (const it of DB.items.filter((i) => i.owned && !i.guids.length)) expect(it.source, it.name).toBeTruthy();
   });

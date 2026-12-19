@@ -28,8 +28,9 @@ export function nearestCheckpoint(it: Collectible): Checkpoint | null {
 }
 
 /** URL of an item's icon, or null for chests and walls (which have none in the game). */
+const iconFile = (texture: string | null | undefined) => (texture ? `/icons/${texture.split(".").pop()}.webp` : null);
 export function iconUrl(it: Collectible): string | null {
-  return it.icon ? `/icons/${it.icon.split(".").pop()}.webp` : null;
+  return iconFile(it.icon);
 }
 
 /** The "where" column: distance from its save point, or how to get it; and its tooltip. */
@@ -47,8 +48,9 @@ export function whereText(it: Collectible): { text: string; title: string } {
 }
 
 /** Badges after an item: its hint, and whether an owned item can also be had elsewhere. */
-export function badges(it: Collectible): { text: string; hint: boolean }[] {
-  const out: { text: string; hint: boolean }[] = [];
+export function badges(it: Collectible): { text: string; hint: boolean; icon?: string | null; title?: string }[] {
+  const out: { text: string; hint: boolean; icon?: string | null; title?: string }[] = [];
+  if (it.key) out.push({ text: `Needs ${it.key}`, hint: true, icon: iconFile(it.keyIcon), title: `Locked: open it with the ${it.key}` });
   if (it.hint) out.push({ text: it.hint, hint: true });
   if (it.owned && it.source && it.source.split("; ").length > 1) out.push({ text: "also elsewhere", hint: false });
   return out;
@@ -58,6 +60,7 @@ export function badges(it: Collectible): { text: string; hint: boolean }[] {
 export function itemTitle(it: Collectible, st: Status): string {
   const lines = [it.name, `${STATUS_TEXT[st]} · ${it.area}${it.near ? ` · ${it.near.meters} m from ${it.near.name}${height(it.near.dz, ", ")}` : ""}`];
   if (it.owned && it.source) lines.push(...it.source.split("; "));
+  if (it.key) lines.push(`Needs the ${it.key}`);
   return lines.join("\n");
 }
 
@@ -121,5 +124,5 @@ export function categoryNotes(cat: string, items: Collectible[], progress: Progr
 export function matches(it: Collectible, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return [it.name, it.area, it.near?.name ?? "", it.source ?? ""].some((s) => s.toLowerCase().includes(q));
+  return [it.name, it.area, it.near?.name ?? "", it.source ?? "", it.key ?? ""].some((s) => s.toLowerCase().includes(q));
 }
