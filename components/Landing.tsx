@@ -48,7 +48,7 @@ export function Landing({ error, onPickWorld, onPickFolder }: { error: string | 
                 </code>
                 <button type="button" className="btn" onClick={copy}>{copied ? "Copied" : "Copy path"}</button>
               </div>
-              <p className="m-0 mt-1.5 text-[13.5px] text-ash">Paste it into the address bar of File Explorer or the file picker, then open the folder named with your Steam ID (a long number).</p>
+              <p className="m-0 mt-1.5 text-[13.5px] text-ash">Paste that into the File Explorer address bar, then open the folder named with your Steam ID (a long number).</p>
             </div>
           </li>
           <li className="flex gap-4">
