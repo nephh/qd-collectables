@@ -47,6 +47,13 @@ describe("collectibles data", () => {
     }
   });
 
+  it("has an icon image for every item that has an icon, and one for every item but chests and walls", () => {
+    for (const it of DB.items) {
+      if (it.icon) expect(existsSync(join("public", "icons", `${it.icon.split(".").pop()}.webp`)), it.icon).toBe(true);
+      else expect(["Chests", "Secret walls"], `${it.name} has no icon`).toContain(it.category);
+    }
+  });
+
   it("says where to get every item that isn't placed in the world", () => {
     for (const it of DB.items.filter((i) => i.owned && !i.guids.length)) expect(it.source, it.name).toBeTruthy();
   });
