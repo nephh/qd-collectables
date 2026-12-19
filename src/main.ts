@@ -8,13 +8,15 @@ const landing = $("landing");
 const landingError = $("landing-error");
 const view = $("view");
 const filesBar = $("files");
-const worldSelect = $<HTMLSelectElement>("world-select");
+const worldName = $("world-name");
+const refreshBtn = $<HTMLButtonElement>("refresh-btn");
 const useChallenges = $<HTMLInputElement>("use-challenges");
 const useChallengesLabel = $("use-challenges-label");
 const filesNote = $("files-note");
-const openBtn = $<HTMLButtonElement>("open-btn");
 const folderInput = $<HTMLInputElement>("folder-input");
 const fileInput = $<HTMLInputElement>("file-input");
+const challengesInput = $<HTMLInputElement>("challenges-input");
+const addChallengesBtn = $<HTMLButtonElement>("add-challenges");
 
 let loaded: LoadedSet | null = null;
 
@@ -29,38 +31,66 @@ async function readFiles(files: File[]): Promise<InputFile[]> {
 async function openFiles(files: File[]): Promise<void> {
   if (!files.length) return;
   const set = classifyFiles(await readFiles(files));
+  if (!set.worlds.length && set.challenges && loaded) {
+    // Just the Challenges file (e.g. dropped onto an open save): add it.
+    loaded.challenges = set.challenges;
+    useChallenges.checked = true;
+    showChallengesState();
+    render();
+    return;
+  }
   if (!set.worlds.length) {
     const what = set.otherWorlds.length
       ? `Only backup or renamed world saves were found (${set.otherWorlds.join(", ")}); just the game's own WorldN.sav files are read.`
       : set.challenges ? "Only the Challenges file was found." : "None of these are Queen's Domain saves.";
-    showLandingError(`${what} Choose the save folder, or include World0.sav.`);
+    showLandingError(`${what} Choose World0.sav from your save folder first.`);
     return;
   }
   loaded = set;
   landingError.hidden = true;
-  worldSelect.replaceChildren(...set.worlds.map((w, i) => {
-    const o = document.createElement("option");
-    o.value = String(i);
-    o.textContent = `${w.name}${w.lastModified ? ` · ${new Date(w.lastModified).toLocaleString()}` : ""}`;
-    return o;
-  }));
-  worldSelect.disabled = set.worlds.length < 2;
   useChallenges.checked = set.challenges !== null;
-  useChallengesLabel.hidden = set.challenges === null;
-  filesNote.textContent = set.challenges ? "" : "No Challenges file: results may be a little behind.";
-  filesNote.className = set.challenges ? "muted small" : "small warn";
-  filesNote.title = set.challenges ? "" : "The Challenges file is written as soon as you complete something; World0.sav only when the game saves. Open the whole save folder to include it.";
+  showChallengesState();
+  render();
+}
+
+/** Checkbox when there's a Challenges file, otherwise a button to add one; and a note. */
+function showChallengesState(note = "", kind: "info" | "warn" = "info"): void {
+  const has = loaded?.challenges != null;
+  useChallengesLabel.hidden = !has;
+  addChallengesBtn.hidden = has;
+  filesNote.textContent = note || (has ? "" : "For the latest progress, add Challenges from the same folder.");
+  filesNote.className = kind === "warn" ? "small warn" : "muted small";
+}
+
+/** The "Add Challenges file" button: read it and add it to the loaded world save. */
+async function addChallenges(files: File[]): Promise<void> {
+  if (!loaded || !files.length) return;
+  const set = classifyFiles(await readFiles(files));
+  if (!set.challenges) {
+    showChallengesState(`${files.map((f) => f.name).join(", ")} isn't the Challenges file. It's next to World0.sav, named "Challenges".`, "warn");
+    return;
+  }
+  loaded.challenges = set.challenges;
+  useChallenges.checked = true;
+  showChallengesState();
   render();
 }
 
 function render(): void {
   if (!loaded) return;
-  const world = loaded.worlds[Number(worldSelect.value) || 0];
+  const world = loaded.worlds[0];   // the newest, if several were picked
+  worldName.textContent = world.name;
+  if (world.lastModified) {
+    worldName.append(" ", Object.assign(document.createElement("small"), {
+      textContent: `saved ${new Date(world.lastModified).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`,
+    }));
+  }
+  worldName.title = loaded.worlds.length > 1 ? `Newest of ${loaded.worlds.map((w) => w.name).join(", ")}` : "";
   const challenges = useChallenges.checked ? loaded.challenges?.data ?? null : null;
   landing.hidden = true;
   view.hidden = false;
   filesBar.hidden = false;
-  openBtn.hidden = false;
+  refreshBtn.hidden = false;
   view.replaceChildren();
   renderCollectibles(view, world.save, challenges);
 }
@@ -97,14 +127,19 @@ async function droppedFiles(dt: DataTransfer): Promise<File[]> {
 
 $("landing-folder").addEventListener("click", () => folderInput.click());
 $("landing-files").addEventListener("click", () => fileInput.click());
-openBtn.addEventListener("click", () => folderInput.click());
+addChallengesBtn.addEventListener("click", () => challengesInput.click());
+challengesInput.addEventListener("change", () => {
+  void addChallenges([...(challengesInput.files ?? [])]);
+  challengesInput.value = "";
+});
 for (const input of [folderInput, fileInput]) {
   input.addEventListener("change", () => {
     void openFiles([...(input.files ?? [])]);
     input.value = "";
   });
 }
-worldSelect.addEventListener("change", render);
+// Browsers won't re-read a picked file once the game has rewritten it, so this picks it again.
+refreshBtn.addEventListener("click", () => fileInput.click());
 useChallenges.addEventListener("change", render);
 
 document.addEventListener("dragover", (e) => {
