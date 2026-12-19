@@ -86,7 +86,8 @@ LEVEL_CM = 300
 
 
 # Matched (so they don't fall into a later category) but not shown on the site.
-NOT_SHOWN = {"Crystal fragments", "Teleporter fragments", "Coins", "Consumables", "Other equipment"}
+# Artifacts: just the Pigeon Fossil, a reward for handing in the skulls rather than something found.
+NOT_SHOWN = {"Crystal fragments", "Teleporter fragments", "Coins", "Consumables", "Other equipment", "Artifacts"}
 
 
 # Classes that match a category but aren't something you collect (class name, no _C).
@@ -457,14 +458,6 @@ def main():
         it["near"] = dict(name=best["name"], area=best["area"], kind=best["kind"],
                           meters=round(math.dist(best["loc"], it["loc"]) / 100),
                           dz=round((it["loc"][2] - best["loc"][2]) / 100))
-
-    # Pickups the game hands out as a reward rather than leaving to be found: say how to earn
-    # them instead of where they lie (the game spawns them out of sight), and keep them off the maps.
-    skulls = sum(i["category"] == "Silver etched skulls" for i in items)
-    rewards = {"PigeonFossil_Pickup": f"Turn in all {skulls} silver etched skulls"}
-    for it in items:
-        if it.get("cls") in rewards:
-            it.update(loc=None, area="", near=None, source=rewards[it["cls"]])
 
     st = os.stat(pak_path)
     out = dict(
