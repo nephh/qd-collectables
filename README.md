@@ -1,93 +1,228 @@
 # Queen's Domain – Missing Collectibles
 
-A website that shows where your remaining Queen's Domain collectibles are. Choose your
-world save; it reads your saves in the browser (never changes or uploads them) and
-lists every missing collectible, with its in-game icon, on a generated map of the game world.
+A website that shows a Queen's Domain player which collectibles they still haven't found,
+and where. The player picks their world save; the site reads it **in the browser** (the file
+is never changed or uploaded anywhere), works out what's missing, and shows each item in a
+list and on maps generated from the game's own level geometry, measured from the nearest save
+point or teleporter so they know where to travel to.
 
-Built with Next.js (App Router, static export), React and Tailwind CSS.
+Unofficial fan tool, not affiliated with the developers of Queen's Domain. The item icons,
+emblem and maps come from the game's files (see [Game data](#game-data-icons-and-maps)); the
+site's footer says so.
+
+**Stack:** Next.js 16 (App Router, `output: "export"`, so the result is a plain static site),
+React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
+
+## What the site does
+
+- **Landing page:** three steps: where the saves are (with a Copy path button that copies
+  `%LOCALAPPDATA%\QueensDomain\Saved\SaveGames`, which pastes straight into File Explorer;
+  the Steam ID folder is shown but not copied), pick `World0.sav`, then add `Challenges`.
+  Files can also be dropped onto the page, or a whole folder chosen.
+- **Header:** the open save and when the game wrote it, **Add Challenges file** /
+  **Use Challenges file**, and **Re-upload save**.
+- **Summary:** collectibles left and found, with a progress ring around the game's emblem.
+- **Categories** (sidebar): Orbewa eggs, Stat upgrades, Data modules, Silver etched skulls,
+  Energy cells, Wind & storm gems, Books, Ceremonial stone tiaras, Chests, Secret walls,
+  Weapons, Accessories, Throwables, Treasures, Key items. Each shows found / total; the last
+  one viewed is remembered (localStorage `qd-category`).
+- **Category panel:** the in-game challenge and its progress, a search box (names, areas, save
+  points, keys), **Show collected too**, **Next missing**, and the list grouped by area. Each
+  row: status, icon, name, distance and height from the nearest save point, and badges
+  (e.g. *Needs Brass Key* on locked chests, *Opened by a switch* on some secret walls).
+  ↑ / ↓ move through the list.
+- **Maps:**
+  - *World map*: every item in the category. Its **level control** (▲ / ▼ or the list)
+    switches between the whole world and each area on its own, from the highest area to the
+    lowest, so areas stacked under others can be seen (Verdant Hollow is under Obmuer Temple).
+    While an area is shown, picking an item elsewhere switches to that item's area.
+  - *Floor plan*: the selected item's surroundings, with everything more than a few metres
+    above it cut away so roofs and ceilings don't hide it.
+  - Both draw a line from the item to its nearest save point. Clicking a marker selects the
+    item and scrolls the list to it; hovering a row highlights its marker.
+- **Phones and tablets:** the sidebar becomes a horizontal strip and the maps stack.
+
+## Running it
 
 ```sh
 npm install
 npm run dev        # http://localhost:5173
-npm test
-npm run build      # type-checks, then writes the static site to out/ (host it anywhere)
+npm test           # Vitest
+npm run build      # tsc --noEmit, then next build → static site in out/
 ```
 
-Unofficial fan tool, not affiliated with the developers of Queen's Domain. The icons and
-emblem are the game's own art, extracted from your install (see below).
+`out/` can be hosted on any static host (GitHub Pages, Netlify, Cloudflare Pages, an S3
+bucket…). There is no server code.
 
-## Which files it reads
+### Developing with real saves
 
-Saves are in `%LOCALAPPDATA%\QueensDomain\Saved\SaveGames\<Steam ID>\`. The site picks
-the right files by their contents, not their names:
+Copy saves into `samples/` (gitignored, along with every `*.sav`). `npm run dev` copies it to
+`public/samples/` so the dev server can serve it, and `npm run build` deletes `out/samples`
+afterwards, so dev saves never ship (`scripts/dev-samples.mjs`, `scripts/strip-dev-samples.mjs`).
+
+In development only, URL parameters drive the page, which makes checking changes quick:
+
+| Parameter | Does |
+|---|---|
+| `load=/samples/World0.sav,/samples/Challenges.sav` | opens those files |
+| `challenges=off` | unticks *Use Challenges file* |
+| `cat=Chests` | opens a category |
+| `pick=3` | selects the 3rd row |
+| `hover=Orbewa Egg` | hovers the map marker with that name |
+
+e.g. `http://localhost:5173/?load=/samples/World0.sav,/samples/Challenges.sav&cat=Chests`
+
+Tests also read real saves from `QD_SAVE_DIR`, or by default the game's save folder
+(read-only), and skip those checks if none are found.
+
+## The save files
+
+Saves are in `%LOCALAPPDATA%\QueensDomain\Saved\SaveGames\<Steam ID>\`. The site recognises
+files by their contents, not their names:
 
 | File | What it gives |
 |---|---|
-| `World0.sav`, `World1.sav`, … | Which world objects are collected, your inventory, and the game's progress counters. Only files named exactly `World<number>.sav` are listed; backups such as `World0_backup.sav` are left out. With more than one, the newest is shown. |
-| `Challenges` | The game's challenge progress. It is written as soon as you complete something, while `World0.sav` is only written when the game saves, so it can be ahead. It's shared by every save slot, so there's a switch to ignore it if you started a new game. |
+| `World0.sav`, `World1.sav`, … | Which world objects are collected, the inventory, and the game's progress counters. Only files named exactly `World<number>.sav` are used; backups such as `World0_backup.sav` and suspend saves are ignored. With several, the newest is shown. |
+| `Challenges` | Challenge progress. The game writes it the moment something is completed, while `World0.sav` is only written when the game saves, so it can be ahead. It's shared by every save slot, hence the *Use Challenges file* switch for someone who started a new game. |
 
-The main button picks `World0.sav`; once it's open, an **Add Challenges file** button
-adds `Challenges`. Choosing files this way avoids the "Upload files to this site?" prompt
-Chrome and Edge show for any folder picker (nothing is uploaded either way). Choosing the
-whole folder, or dropping the files or the folder onto the page, also works. Chrome's
-newer folder picker (`showDirectoryPicker`) can't be used: it refuses everything under
-`%LOCALAPPDATA%`, where the saves are.
+Both are Unreal Engine GVAS files, read by the parser in `lib/gvas/` (read-only).
 
-## How it decides what's missing
+### Why the file picking works the way it does
 
-The categories follow the game's own challenges (`FS_ChallengeData` in the game files):
+- **One file, then another, rather than the folder.** Chrome and Edge ask "Upload N files to
+  this site?" for any folder picker. Nothing is uploaded, but it looks alarming, so the main
+  button picks `World0.sav` with a normal file picker and an **Add Challenges file** button
+  appears afterwards. Choosing the whole folder is still offered as a secondary link, with a
+  note explaining the prompt.
+- **No `showDirectoryPicker`.** Chromium refuses every folder under `%LOCALAPPDATA%`, where
+  the saves are.
+- **Re-upload, not refresh.** After the game saves again, Chrome won't re-read a file it was
+  given earlier (tested), so the button opens the picker again.
 
-- **World pickups, chests, walls**: `SavableActorStates` in the world save (GUID → state).
-- **Weapons, Accessories, Throwables**: the game counts items you *own*, however you got
-  them. These are exactly the items it tags `ItemTags.AchievementWeapon` / `AchievementAccessory` /
-  `AchievementThrowables`. Each one says where to get it: a world pickup, the shop (with its
+## How it decides what's missing (`lib/progress.ts`)
+
+The categories follow the game's own challenges (`FS_ChallengeData` in the game files).
+
+- **World pickups, chests and secret walls:** `SavableActorStates` in the world save, GUID →
+  state.
+- **Weapons, Accessories, Throwables:** the game counts items you *own*, however you got
+  them; these are the items tagged `ItemTags.AchievementWeapon` / `AchievementAccessory` /
+  `AchievementThrowables`. Each says where to get it: a world pickup, the shop (with its
   unlock condition), or an NPC reward (shown at the NPC on the map).
-- **Secret walls**: only walls the game counts (not those flagged `Don'tCountForAchievement`).
-  Walls opened by a switch aren't recorded per wall; the game's counter says how many are open.
-- **Challenge counters** are shown next to each category, taking the higher of the world
-  save's and the Challenges file's value. A completed challenge marks its whole category
-  as collected. This also covers treasures from enemy drops, which aren't placed in the world.
+- **Secret walls:** only the walls the game counts (not those flagged
+  `Don'tCountForAchievement`). Walls opened by a switch aren't recorded one by one; the
+  game's counter says how many are open, so those show as *can't tell*.
+- **Challenge counters** appear above each category, taking the higher of the world save's
+  and the Challenges file's value. A completed challenge marks its whole category as
+  collected, which also covers treasures from enemy drops (not placed in the world).
 
-Crystal fragments, teleporter fragments, coins and consumables aren't shown.
+Not shown at all: crystal fragments, teleporter fragments, coins, consumables, other
+equipment, and the Artifacts category (its only item, the Pigeon Fossil, is the reward for
+handing in all the skulls, not something you find).
 
-## Game data and maps
+### Distance from a save point
 
-`lib/data/collectibles.json`, `lib/data/maps.json`, `public/maps/*.webp`, `public/icons/*.webp`
-and `public/art/*.webp` are generated from the installed game. The scripts only read the
-game's `.pak`:
+Each item is measured from the nearest save point or teleporter **in its own area**. Areas
+are stacked and interleaved, so a checkpoint in another area is often close in a straight
+line but directly above or below, behind walls. One in another area is used only when it is
+nearer *and* level with the item: less than 3 m apart in height (`LEVEL_CM` in the
+extractor), e.g. a chest just through a doorway into the next area. A height difference of
+3 m or more is shown as "N m higher / lower".
+
+### Names
+
+The site shows only in-game names, never class or actor names:
+
+- Pickups are named after the item they grant (`ItemsToGrant` → the item's `Name`).
+- Overrides live in `DISPLAY_NAMES` in `tools/extract_collectibles.py`: the four tiaras the
+  game calls just "Ceremonial Stone Tiara" are named by colour from their class names
+  (R = red, W = white).
+- Every chest is called **Chest**. Locked chests carry a *Needs …* badge naming the key, from
+  the chest blueprint's `RequiredKey` (or the placed chest's own): Knights Expedition Chest
+  Key, Iryupe Raiders Treasure Key, Blood Angel Josami Key, Brass Key, Umbada's Lost
+  Merchandise Key.
+- Things that look collectible but aren't (e.g. the library's book receptacle) are in
+  `NOT_COLLECTIBLE`; whole categories left out are in `NOT_SHOWN`.
+
+## Game data, icons and maps
+
+Everything under `lib/data/`, `public/maps/`, `public/icons/` and `public/art/` is generated
+from the installed game by the scripts in `tools/`. They only read the game's `.pak`
+(uncompressed and unencrypted; parsed by `tools/qdlib.py`) and never touch the game or saves.
 
 ```sh
+# 1. collectibles, categories, save points, names, keys → lib/data/collectibles.json
 python -I tools/extract_collectibles.py "D:\SteamLibrary\steamapps\common\QueensDomain"
+
+# 2. maps and icons need numpy + Pillow
 python -m venv tools/.venv
 tools/.venv/Scripts/python -m pip install numpy pillow
-tools/.venv/Scripts/python tools/render_maps.py "D:\SteamLibrary\steamapps\common\QueensDomain"
+tools/.venv/Scripts/python tools/render_maps.py   "D:\SteamLibrary\steamapps\common\QueensDomain"
 tools/.venv/Scripts/python tools/extract_icons.py "D:\SteamLibrary\steamapps\common\QueensDomain"
 ```
 
-The world map has a level control (▲ / ▼) that shows one area on its own, from the highest
-to the lowest, so areas stacked under one another (Verdant Hollow under Obmuer Temple) can
-each be seen. Each area map is drawn from that area's own levels plus the shared shell levels
-(`070_UpperShell`) between its lowest and highest items.
+Run the extractor first: the maps and icons are planned around its output. **After a game
+update, re-run all three**, then `npm test` (the data tests check that every item has a
+save point, an icon, a floor plan and an area map).
 
-Run the extractor first; the floor plans and icons are planned around its output. Re-run
-all three after a game update.
+- **`render_maps.py`** samples every visible static mesh in the game's levels (skipping
+  foliage, effects, water and helper meshes by name, and downward-facing triangles so caves
+  stay visible from above) and renders top-down height maps (lighter = higher):
+  - `world.webp`: the whole world.
+  - `area_NN.webp`: each area alone (the level control), ordered highest first. An area's
+    levels are found by which area most of their collectibles and save points belong to.
+    Most underground floors are in a shared level, `070_UpperShell`, that holds no
+    collectibles, so each area map also includes that shell between just below the area's
+    lowest item and just above its highest, near the area's own geometry.
+  - `slice_NNN.webp`: floor plans, one per group of items on the same level within 15 m of
+    height, cut 3.5 m above the highest of them.
+  - `lib/data/maps.json`: each image's world bounds and which floor plan each item uses.
+- **`extract_icons.py`** decodes the inventory icon of every item (and of every chest key)
+  from the game's Texture2D assets (raw BGRA or DXT1/DXT5) to `public/icons/*.webp`, plus the
+  emblem and medallion in `public/art/`. Chests and secret walls have no game icon; the site
+  draws its own for those.
 
-## Layout
+## Code layout
 
 ```
-app/               Next.js layout (fonts, footer), page and Tailwind theme (globals.css)
-components/        the page: App (loading files, header), Landing, CollectiblesView
-                   (summary, categories), CategoryPanel (notes, search, list), map/ (pan/zoom maps)
-lib/gvas/          read-only Unreal save (GVAS) parser
-lib/load.ts        picks world saves and the Challenges file from the chosen files
-lib/progress.ts    collected/missing rules (no DOM; tested)
-lib/view.ts        what the page says about items and categories (no DOM; shared)
-lib/data/          generated game data
-tools/             game-data extractor, map renderer and icon extractor (Python)
-tests/             rules (synthetic saves), game data, maps and icons, and your real saves
+app/
+  layout.tsx           fonts (IM Fell English, Alegreya Sans), metadata, footer
+  page.tsx             renders <App/>
+  globals.css          Tailwind theme (colour and font tokens), buttons, map styles
+components/
+  App.tsx              loading files, drag and drop, header, dev URL parameters
+  Landing.tsx          the first page (steps, Copy path, errors)
+  CollectiblesView.tsx summary, category sidebar
+  CategoryPanel.tsx    challenge notes, search, list, keyboard, Next missing
+  icons.tsx            item and category icons, the emblem progress ring, chest/wall drawings
+  map/MapPair.tsx      world map (with levels) and floor plan for the selected item
+  map/createMapView.ts the pan/zoom SVG map itself (framework-free)
+lib/
+  gvas/                read-only Unreal save (GVAS) parser
+  load.ts              picks world saves and the Challenges file from the chosen files
+  files.ts             reading picked and dropped files and folders
+  progress.ts          collected / missing rules (no DOM)
+  view.ts              what the page says about items: distances, badges, grouping, search
+  data/                generated game data (collectibles.json, maps.json)
+public/                generated icons, art and maps
+scripts/               dev-only sample copying and stripping
+tools/                 Python: pak reader, extractor, map renderer, icon extractor
+tests/                 rules (synthetic saves), game data, maps, icons, wording, real saves
 ```
 
-Tests read real saves from `QD_SAVE_DIR`, or by default the game's save folder (read-only),
-and skip those checks if there are none. For development, copy saves into the gitignored
-`samples/` folder (`npm run dev` serves a copy; `npm run build` never includes it) and open
-`?load=/samples/World0.sav,/samples/Challenges.sav&cat=Accessories`.
+## Colours and type
+
+Defined as Tailwind tokens in `app/globals.css`: crypt `#16120d`, vault `#211b14`, stone
+`#2b241b`, seam `#3b3226`, brass `#b8954f`, gilt `#e3c47e`, bone `#ebe1ca`, ash `#a2957b`;
+status colours ember `#e0733b` (missing), verdigris `#72a78e` (collected), sulphur `#d4ad3e`
+(can't tell), blood `#e0675a` (errors). Headings are IM Fell English, text Alegreya Sans, with
+lining numerals everywhere (Alegreya's old-style "0" reads like an "o").
+
+## Notes
+
+- The type check runs as its own step (`tsc --noEmit` in `npm run build`) and Next's built-in
+  one is off (`typescript.ignoreBuildErrors`), because Next 16 doesn't support TypeScript 7.
+- `next.config.ts` turns off the `AGENTS.md` file `next dev` would otherwise write into the
+  project (`agentRules: false`, `experimental.agentUpgrade: false`).
+- The Python scripts are run with `-I` (isolated mode) so nothing in the working folder can
+  shadow a standard module.
