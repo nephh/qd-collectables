@@ -143,7 +143,11 @@ export function CategoryPanel({ cat, items, progress, showCollected, onShowColle
                       <td className="py-1 pr-3 text-[14px]" title={where.title}>{where.text}</td>
                       <td className="py-1 pr-2 text-right whitespace-nowrap">
                         {badges(it).map((b) => (
-                          <span key={b.text} className="ml-1.5 rounded-[3px] border border-seam bg-vault px-1.5 py-px text-[11.5px] text-ash">{b.text}</span>
+                          <span key={b.text} title={b.title}
+                            className="ml-1.5 inline-flex items-center gap-1 rounded-[3px] border border-seam bg-vault px-1.5 py-px align-middle text-[11.5px] text-ash">
+                            {b.icon && <img src={b.icon} alt="" width={16} height={16} className="h-4 w-4" />}
+                            {b.text}
+                          </span>
                         ))}
                       </td>
                     </tr>

@@ -30,6 +30,9 @@ export interface Collectible {
   source?: string;
   /** Inventory icon texture (/Game/... path); the site serves it as /icons/<name>.webp. Chests and walls have none. */
   icon?: string | null;
+  /** Chests: the key it needs (in-game name) and that key's icon texture. */
+  key?: string;
+  keyIcon?: string | null;
   /** Wall opened by a switch: the save doesn't record it per wall. */
   switch?: boolean;
 }

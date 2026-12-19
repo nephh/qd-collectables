@@ -2,7 +2,8 @@
 Item icons and site art from a Queen's Domain install, for the qd-collectables site.
 
   public/icons/<Texture>.webp   every item's inventory icon (64x64), as named by the
-                                "icon" field of lib/data/collectibles.json
+                                "icon" field of lib/data/collectibles.json, and the keys
+                                chests need ("keyIcon")
   public/art/emblem.webp        the gold rosette from the loading-screen logo
   public/art/medallion.webp     the bronze disc behind it
 
@@ -70,7 +71,7 @@ def main():
     game = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_GAME
     pak = Pak(game_pak_path(game))
     data = json.load(open(COLLECTIBLES, encoding="utf-8"))
-    icons = sorted({it["icon"] for it in data["items"] if it.get("icon")})
+    icons = sorted({it[k] for it in data["items"] for k in ("icon", "keyIcon") if it.get(k)})
 
     # The site finds an icon by its texture name, so names must be unique.
     names = {}

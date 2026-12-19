@@ -107,7 +107,6 @@ def categorise(cls, path):
 # that give no named item (chests, ...) or whose in-game name is shared by several
 # (class name without the _C suffix -> name shown on the site).
 DISPLAY_NAMES = {
-    "Chest_Knights": "Knight's Chest",
     # Four different tiaras, all called "Ceremonial Stone Tiara" in the game; the class
     # name gives their colours (R = red, W = white).
     "FishMaidenTiara_RWW_BP": "Ceremonial Stone Tiara (red, white, white)",
@@ -351,6 +350,14 @@ def main():
             rec["name"] = pickup_name(path, cls)
             granted = granted_item(path, cls)
             rec["icon"] = item_icon(pak, granted) if granted else None
+            if category == "Chests":
+                # Every kind of chest is just a chest in the game. Some need a key: the chest
+                # blueprint names it (RequiredKey), or the placed chest does.
+                rec["name"] = "Chest"
+                key = pkg.decoded(e).get("RequiredKey") or class_default(path, "RequiredKey")
+                if isinstance(key, str) and key not in ("", "None"):
+                    rec["key"] = item_name(pak, strings, key)
+                    rec["keyIcon"] = item_icon(pak, key)
             if category == "Secret walls":
                 d = pkg.decoded(e)
                 no_count = d.get("Don'tCountForAchievement")
