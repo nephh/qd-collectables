@@ -34,6 +34,8 @@ describe("collectibles data", () => {
     const fossil = DB.items.find((i) => i.name === "Pigeon Fossil")!;
     const skulls = DB.items.filter((i) => i.category === "Silver etched skulls").length;
     expect(fossil.near).toBeNull();
+    expect(fossil.loc).toBeNull();
+    expect(fossil.area).toBe("");
     expect(fossil.source).toBe(`Turn in all ${skulls} silver etched skulls`);
   });
 
