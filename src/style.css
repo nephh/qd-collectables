@@ -72,6 +72,7 @@ main { padding: 16px 20px 60px; max-width: 1400px; margin: 0 auto; }
 }
 body.dragging .drop, body.dragging .view { border-color: var(--accent); }
 .drop .path { display: block; padding: 8px; margin: 4px 0 8px; background: var(--bg); border-radius: 6px; user-select: all; }
+button.link { border: none; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .safety { margin-top: 20px; padding: 10px 12px; border-radius: 8px; background: var(--badge); color: var(--badge-text); }
 
 /* ---- tabs / views ---- */
@@ -156,6 +157,8 @@ body.dragging .drop, body.dragging .view { border-color: var(--accent); }
 .topbar select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
 .files { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .files .warn { color: var(--invalid); }
+.world-name { font-weight: 600; }
+.world-name small { font-weight: 400; color: var(--muted); }
 .landing .choices { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 10px 0 14px; }
 .landing ol { text-align: left; margin: 8px auto; max-width: 560px; color: var(--muted); }
 .notice { padding: 8px 12px; border-radius: 8px; background: var(--badge); margin: 0 0 10px; }

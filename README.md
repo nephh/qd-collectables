@@ -21,8 +21,12 @@ the right files by their contents, not their names:
 | `World0.sav`, `World1.sav`, … | Which world objects are collected, your inventory, and the game's progress counters. Only files named exactly `World<number>.sav` are listed; backups such as `World0_backup.sav` are left out. With more than one, the newest is shown by default and a menu switches between them. |
 | `Challenges` | The game's challenge progress. It is written as soon as you complete something, while `World0.sav` is only written when the game saves, so it can be ahead. It's shared by every save slot, so there's a switch to ignore it if you started a new game. |
 
-Choosing the whole folder is easiest. Choosing or dropping `World0.sav` and `Challenges`
-together works too.
+The main button picks `World0.sav`; once it's open, an **Add Challenges file** button
+adds `Challenges`. Choosing files this way avoids the "Upload files to this site?" prompt
+Chrome and Edge show for any folder picker (nothing is uploaded either way). Choosing the
+whole folder, or dropping the files or the folder onto the page, also works. Chrome's
+newer folder picker (`showDirectoryPicker`) can't be used: it refuses everything under
+`%LOCALAPPDATA%`, where the saves are.
 
 ## How it decides what's missing
 
