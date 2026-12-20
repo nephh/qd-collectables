@@ -8,7 +8,7 @@ import "./globals.css";
 const fell = IM_Fell_English({ weight: "400", style: ["normal", "italic"], subsets: ["latin"], variable: "--font-fell" });
 const alegreya = Alegreya_Sans({ weight: ["400", "500", "700"], style: ["normal", "italic"], subsets: ["latin"], variable: "--font-alegreya" });
 
-const TITLE = "Queens Collect: Queen's Domain Collectibles Map and Save Checker";
+const TITLE = `${SITE_NAME}: Queen's Domain Collectibles Map and Save Checker`;
 const DESCRIPTION =
   "Find every Queen's Domain collectible you're missing. Open your save to see what's left on a map, with the nearest save point to each one, or, on console, tick them off on the interactive map. Free, and it runs in your browser.";
 
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DESCRIPTION,
     locale: "en_US",
-    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Queens Collect: every Queen's Domain collectible you're missing, on a map" }],
+    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Queen's Collect: every Queen's Domain collectible you're missing, on a map" }],
   },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.jpg"] },
 };
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
 const JSON_LD = {
   "@context": "https://schema.org",
   "@graph": [
-    { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: SITE_NAME, alternateName: ["queenscollect.com", "Queen's Domain Missing Collectibles"] },
+    { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: SITE_NAME, alternateName: ["Queens Collect", "queenscollect.com", "Queen's Domain Missing Collectibles"] },
     {
       "@type": "WebApplication",
       name: SITE_NAME,
