@@ -10,7 +10,7 @@ Unofficial fan tool, not affiliated with the developers of Queen's Domain. The i
 emblem and maps come from the game's files (see [Game data](#game-data-icons-and-maps)); the
 site's footer says so.
 
-Live at **https://queenscollect.com** (Vercel; the site's name there is "Queens Collect").
+Live at **https://queenscollect.com** (Vercel; the site's name is "Queen's Collect").
 
 **Stack:** Next.js 16 (App Router, `output: "export"`, so the result is a plain static site),
 React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
@@ -248,7 +248,7 @@ lining numerals everywhere (Alegreya's old-style "0" reads like an "o").
 - The title and description in `app/layout.tsx` are what Google shows; they name the game,
   "map", "collectibles" and console, which is how players search. The landing intro also names
   the game, since Google reads the visible text too.
-- JSON-LD gives Google the site name ("Queens Collect") and describes it as a free web app.
+- JSON-LD gives Google the site name ("Queen's Collect") and describes it as a free web app.
 - `public/og.jpg` (1200x630) is the preview in Discord, Reddit, X and iMessage links. Re-make it
   and the PNG icons with `tools/.venv/Scripts/python -I tools/render_og.py` (uses Georgia from
   the Windows fonts folder).

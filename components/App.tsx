@@ -138,7 +138,7 @@ export function App() {
         <div className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-x-5 gap-y-2 px-5 py-2.5">
           <a href="/" className="flex items-center gap-2.5 no-underline" onClick={(e) => { if (loaded) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); } }}>
             <img src="/art/emblem.webp" alt="" className="h-8 w-8" />
-            <span className="font-display text-[19px] leading-none text-bone">Queen&rsquo;s Domain <span className="hidden text-ash sm:inline">Missing Collectibles</span></span>
+            <span className="font-display text-[19px] leading-none text-bone">Queen&rsquo;s Collect</span>
           </a>
           {loaded && world && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

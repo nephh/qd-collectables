@@ -4,8 +4,8 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Queens Collect",
-    short_name: "Queens Collect",
+    name: "Queen's Collect",
+    short_name: "Queen's Collect",
     description: "Every Queen's Domain collectible you're missing, on a map.",
     start_url: "/",
     display: "standalone",
