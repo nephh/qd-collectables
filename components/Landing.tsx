@@ -36,7 +36,7 @@ export function Landing({ error, onPickWorld, onPickFolder, onOpenMap }: {
           See what you still have left to collect
         </h1>
         <p className="mt-3 max-w-[70ch] text-[17.5px] leading-relaxed text-ash">
-          Every collectible you&rsquo;re missing, on a map, with the nearest save point to travel from.
+          Every Queen&rsquo;s Domain collectible you&rsquo;re missing, on a map, with the nearest save point to travel from.
         </p>
 
         <ol className="mt-4 space-y-3">

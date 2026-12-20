@@ -10,6 +10,8 @@ Unofficial fan tool, not affiliated with the developers of Queen's Domain. The i
 emblem and maps come from the game's files (see [Game data](#game-data-icons-and-maps)); the
 site's footer says so.
 
+Live at **https://queenscollect.com** (Vercel; the site's name there is "Queens Collect").
+
 **Stack:** Next.js 16 (App Router, `output: "export"`, so the result is a plain static site),
 React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
 
@@ -194,7 +196,8 @@ save point, an icon, a floor plan and an area map).
 
 ```
 app/
-  layout.tsx           fonts (IM Fell English, Alegreya Sans), metadata, footer
+  layout.tsx           fonts, footer, search metadata (title, description, social card, JSON-LD)
+  robots.ts, sitemap.ts, manifest.ts   generated robots.txt, sitemap.xml, web app manifest
   page.tsx             renders <App/>
   globals.css          Tailwind theme (colour and font tokens), buttons, map styles
 components/
@@ -210,12 +213,14 @@ lib/
   load.ts              picks world saves and the Challenges file from the chosen files
   files.ts             reading picked and dropped files and folders
   progress.ts          collected / missing rules (no DOM)
+  site.ts              the site's address and name (canonical links, sitemap)
   manual.ts            progress from ticks, for the interactive map (no save file)
   view.ts              what the page says about items: distances, badges, grouping, search
   data/                generated game data (collectibles.json, maps.json)
 public/                generated icons, art and maps
 scripts/               dev-only sample copying and stripping
-tools/                 Python: pak reader, extractor, map renderer, icon extractor
+tools/                 Python: pak reader, extractor, map renderer, icon extractor,
+                       social card and PNG icons (render_og.py)
 tests/                 rules (synthetic saves), game data, maps, icons, wording, real saves
 ```
 
@@ -235,3 +240,19 @@ lining numerals everywhere (Alegreya's old-style "0" reads like an "o").
   project (`agentRules: false`, `experimental.agentUpgrade: false`).
 - The Python scripts are run with `-I` (isolated mode) so nothing in the working folder can
   shadow a standard module.
+
+## Search and sharing
+
+- `lib/site.ts` holds the address. Every absolute URL (canonical link, social card, sitemap,
+  robots.txt) comes from it, so a domain change is one line.
+- The title and description in `app/layout.tsx` are what Google shows; they name the game,
+  "map", "collectibles" and console, which is how players search. The landing intro also names
+  the game, since Google reads the visible text too.
+- JSON-LD gives Google the site name ("Queens Collect") and describes it as a free web app.
+- `public/og.jpg` (1200x630) is the preview in Discord, Reddit, X and iMessage links. Re-make it
+  and the PNG icons with `tools/.venv/Scripts/python -I tools/render_og.py` (uses Georgia from
+  the Windows fonts folder).
+- The interactive map (`?map`) is the same page, so it shares the canonical `/` and isn't in
+  the sitemap.
+- To get indexed: add the domain in Google Search Console (a DNS TXT record verifies the whole
+  domain), then submit `https://queenscollect.com/sitemap.xml` and request indexing for `/`.
