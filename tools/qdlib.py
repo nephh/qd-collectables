@@ -6,7 +6,9 @@ Pieces:
   Package    – cooked .uasset/.uexp: names, imports, exports, tagged properties
   World      – resolves StaticMeshComponents in a level to (mesh path, world transform),
                falling back to blueprint templates for values a level doesn't override
-  read_static_mesh – LOD0 vertex positions + triangle indices of a cooked StaticMesh
+  read_static_mesh – LOD0 vertex positions + triangle indices of a cooked StaticMesh (and,
+               on request, its first UV channel and which material slot each section uses)
+  material_texture – the base colour texture (Texture_Main) of a material or instance
 
 Nothing here ever writes to the game files.
 """
@@ -297,7 +299,9 @@ class World:
         return pkg, None
 
     def mesh_components(self, pkg):
-        """Yield (mesh game path, Xf world transform) for visible StaticMeshComponents in a level."""
+        """Yield (mesh game path, Xf world transform, material overrides) for visible
+        StaticMeshComponents in a level. Overrides are material package paths per slot (None
+        where a slot keeps the mesh's own material); an empty list if there are none."""
         exports = pkg.exports
         cache = {}
 
@@ -347,13 +351,22 @@ class World:
             if vis is not None and vis['extra'] == 0: continue
             _, hid = get(i, 'bHiddenInGame')
             if hid is not None and hid['extra'] == 1: continue
-            yield mpath, world(i)
+            op, ov = get(i, 'OverrideMaterials')
+            overrides = []
+            if ov is not None:
+                r = R(op.data, ov['at'])
+                for _ in range(max(0, min(r.i32(), 64))):
+                    x = r.i32()
+                    overrides.append(op.import_path(x) if x < 0 else None)
+            yield mpath, world(i), overrides
 
 
 # ---------------------------------------------------------------- static mesh geometry
-def read_static_mesh(pkg):
+def read_static_mesh(pkg, uvs=False):
     """LOD0 of a cooked StaticMesh: (positions: bytes of float32 xyz, vertex count,
-    indices: bytes, index size 2|4). Raises ValueError if the layout isn't as expected."""
+    indices: bytes, index size 2|4). With uvs=True, also (UV channel 0 as float32 pairs, one
+    per vertex, and the sections as (material slot, first index, triangle count)).
+    Raises ValueError if the layout isn't as expected."""
     exp = next((e for e in pkg.exports if pkg.obj_name(e['cls']) == 'StaticMesh'), None)
     if exp is None: raise ValueError('no StaticMesh export')
     _, at = pkg.props_at(exp['off'])
@@ -368,7 +381,11 @@ def read_static_mesh(pkg):
     r.raw(2)                        # LOD strip flags
     n_sections = r.i32()
     if not 0 <= n_sections <= 1000: raise ValueError('bad section count')
-    r.p += 36 * n_sections          # FStaticMeshSection (UE4.27: 9 x 4 bytes)
+    sections = []
+    for _ in range(n_sections):     # FStaticMeshSection (UE4.27: 9 x 4 bytes)
+        mat, first, ntri = struct.unpack_from('<iii', r.b, r.p)
+        sections.append((mat, first, ntri))
+        r.p += 36
     r.f32()                         # MaxDeviation
     if r.u32(): raise ValueError('LOD0 cooked out')
     if not r.u32(): raise ValueError('LOD0 not inlined')
@@ -377,10 +394,21 @@ def read_static_mesh(pkg):
     elem = r.i32(); count = r.i32()
     if stride != 12 or elem != 12 or count != nverts: raise ValueError('unexpected position buffer')
     pos = r.raw(12 * nverts)
-    # StaticMeshVertexBuffer: strip flags, 4 x u32 metadata, tangents + texcoords bulk arrays
-    r.raw(2); r.raw(16)
-    for _ in range(2):
-        e2 = r.i32(); c2 = r.i32(); r.p += e2 * c2
+    # StaticMeshVertexBuffer: strip flags; NumTexCoords, NumVertices, full-precision UVs,
+    # high-precision tangents; then the tangents and texcoords bulk arrays.
+    r.raw(2)
+    n_uv = r.u32(); r.u32(); full_uv = r.u32(); r.u32()
+    e2 = r.i32(); c2 = r.i32(); r.p += e2 * c2
+    e2 = r.i32(); c2 = r.i32()
+    uv = None
+    if uvs:
+        if n_uv < 1 or c2 != nverts * n_uv or e2 != (8 if full_uv else 4):
+            raise ValueError('unexpected texcoord buffer')
+        raw = r.b[r.p:r.p + e2 * c2]
+        import numpy as np
+        a = np.frombuffer(raw, dtype='<f4' if full_uv else '<f2').reshape(nverts, n_uv, 2)
+        uv = a[:, 0, :].astype(np.float32)
+    r.p += e2 * c2
     # ColorVertexBuffer: strip flags, stride, count, [bulk]
     r.raw(2); r.u32()
     if r.u32():
@@ -392,7 +420,26 @@ def read_static_mesh(pkg):
     idx = r.raw(c2)
     isize = 4 if is32 else 2
     if len(idx) % (3 * isize): raise ValueError('index buffer not triangles')
+    if uvs: return pos, nverts, idx, isize, uv, sections
     return pos, nverts, idx, isize
+
+
+def material_texture(pak, material_path, _depth=0):
+    """Game path of a material's base colour texture: its Texture_Main parameter, or its
+    parent's (instances inherit). None for engine materials and those without one."""
+    if not material_path or not material_path.startswith('/Game/') or _depth > 8: return None
+    pkg = load_package(pak, material_path)
+    if pkg is None: return None
+    e = next((e for e in pkg.exports if pkg.obj_name(e['cls']) in ('MaterialInstanceConstant', 'Material')), None)
+    if e is None: return None
+    try:
+        d = pkg.decoded(e)
+    except Exception:
+        return None
+    for t in d.get('TextureParameterValues') or []:
+        if (t.get('ParameterInfo') or {}).get('Name') == 'Texture_Main' and isinstance(t.get('ParameterValue'), str):
+            return t['ParameterValue']
+    return material_texture(pak, d.get('Parent'), _depth + 1) if isinstance(d.get('Parent'), str) else None
 
 
 # ---------------------------------------------------------------- generic property decoding
