@@ -33,25 +33,26 @@ React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
   row: status, icon, name, distance and height from the nearest save point, and badges
   (e.g. *Needs Brass Key* on locked chests, *Opened by a switch* on some secret walls).
   ↑ / ↓ move through the list.
-- **Maps:**
-  - *World map*: every item in the category. Its **level control** (▲ / ▼ or the list)
-    switches between the whole world and each area on its own, from the highest area to the
-    lowest, so areas stacked under others can be seen (Verdant Hollow is under Obmuer Temple).
-    While an area is shown, picking an item elsewhere switches to that item's area.
-  - *Floor plan*: the selected item's surroundings, with everything more than a few metres
-    above it cut away so roofs and ceilings don't hide it.
-  - Both draw a line from the item to its nearest save point. Clicking a marker selects the
-    item and scrolls the list to it; hovering a row highlights its marker.
-  - **2D / 3D switch** (next to the level control, for both maps). 3D is the default on
+- **Map** (one, full width): its **level control** (▲ / ▼ or the list) chooses what it shows:
+  - *Around the selected item*: the item's floor plan, a close-up with everything more than a
+    few metres above it cut away so roofs and ceilings don't hide it.
+  - *Whole world*: every item in the category.
+  - *One area*: each area on its own, from the highest to the lowest, so areas stacked under
+    others can be seen (Verdant Hollow is under Obmuer Temple). While an area is shown,
+    picking an item elsewhere switches to that item's area.
+  - The choice is kept across categories. The title shows the selected item's distance from
+    its nearest save point, and the map draws a line between them. Clicking a marker selects
+    the item and scrolls the list to it; hovering a row highlights its marker.
+  - **2D / 3D switch** (next to the level control). 3D is the default on
     desktops (`(min-width: 1024px) and (pointer: fine)`), 2D on phones and tablets; a choice
     made with the switch is remembered (localStorage `qd-map-3d`) and wins. Hidden without
     WebGL. 3D draws the game's real level geometry with its textures
     (`tools/export_meshes.py`): drag to move, right-drag / Ctrl or Shift + drag / two fingers
     to turn, scroll to zoom, and the same + / − / ⤢ buttons.
-    - *World map, whole world*: one light mesh of everything but plants (11 MB).
-    - *World map, one area*: that area's own pack (1-9 MB), plants included.
-    - *Floor plan*: the packs of every area it reaches, with everything above the cut height
-      clipped away, as in 2D.
+    - *Whole world*: one light mesh of everything but plants (11 MB).
+    - *One area*: that area's own pack (1-9 MB), plants included.
+    - *Around the selected item*: the packs of every area its floor plan reaches, with
+      everything above the cut height clipped away, as in 2D.
     - Markers, labels, tooltips, the save point line, clicking and highlighting are the same
       SVG markers as in 2D, placed at the items' real heights and re-projected whenever the
       camera moves, so they behave identically (and, as in 2D, are never hidden behind walls).
@@ -242,7 +243,7 @@ components/
   CollectiblesView.tsx summary, category sidebar
   CategoryPanel.tsx    challenge notes, search, list, keyboard, Next missing
   icons.tsx            item and category icons, the emblem progress ring, chest/wall drawings
-  map/MapPair.tsx      world map (with levels) and floor plan for the selected item
+  map/MapPair.tsx      the map: whole world, one area, or around the selected item
   map/createMapView.ts the pan/zoom SVG map itself (framework-free)
   map/createMapView3D.ts the 3D (three.js) version: game geometry, same markers, same MapView, loaded on demand
 lib/
