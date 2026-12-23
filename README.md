@@ -42,6 +42,15 @@ React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
     above it cut away so roofs and ceilings don't hide it.
   - Both draw a line from the item to its nearest save point. Clicking a marker selects the
     item and scrolls the list to it; hovering a row highlights its marker.
+  - **2D / 3D switch** (next to the level control, for both maps; remembered in localStorage
+    `qd-map-3d`, 2D by default, hidden without WebGL). 3D lays the same map image over a
+    raised relief built from its heights: drag to move, right-drag / Ctrl or Shift + drag / two
+    fingers to turn, scroll to zoom, and the same + / − / ⤢ buttons. Markers, labels, tooltips,
+    the save point line, clicking and highlighting are the same SVG markers as in 2D, re-placed
+    whenever the camera moves, so they behave identically (and, as in 2D, are never hidden
+    behind hills). Heights are drawn at 0.4x: at true scale the game's cliffs and shell walls
+    hide the floors. Empty space (no geometry) is left out of the mesh so ledges end at their
+    edges. three.js and the height images are only downloaded once 3D is turned on.
 - **Interactive map for console players** (no save file): a *Console player?* box on the
   landing page opens every collectible on the same maps and lists, with a checkbox on each row
   to tick items off by hand. Ticks are kept in the browser (localStorage `qd-ticked`, item ids;
@@ -186,7 +195,12 @@ save point, an icon, a floor plan and an area map).
     lowest item and just above its highest, near the area's own geometry.
   - `slice_NNN.webp`: floor plans, one per group of items on the same level within 15 m of
     height, cut 3.5 m above the highest of them.
-  - `lib/data/maps.json`: each image's world bounds and which floor plan each item uses.
+  - `*_h.png`: heights for the 3D view, one per image above: the top surface, max-pooled to at
+    most 512 px a side, as 16 bits in red/green (blue = there is geometry). Lossless PNG,
+    since the 3D view reads the values back.
+  - `lib/data/maps.json`: each image's world bounds, its height image (`height`: file, size,
+    step in map pixels, and the heights 0 and 65535 stand for), and which floor plan each item
+    uses.
 - **`extract_icons.py`** decodes the inventory icon of every item (and of every chest key)
   from the game's Texture2D assets (raw BGRA or DXT1/DXT5) to `public/icons/*.webp`, plus the
   emblem and medallion in `public/art/`. Chests and secret walls have no game icon; the site
@@ -208,6 +222,7 @@ components/
   icons.tsx            item and category icons, the emblem progress ring, chest/wall drawings
   map/MapPair.tsx      world map (with levels) and floor plan for the selected item
   map/createMapView.ts the pan/zoom SVG map itself (framework-free)
+  map/createMapView3D.ts the 3D (three.js) version: same inputs, same MapView, loaded on demand
 lib/
   gvas/                read-only Unreal save (GVAS) parser
   load.ts              picks world saves and the Challenges file from the chosen files
