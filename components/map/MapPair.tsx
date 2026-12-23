@@ -10,19 +10,47 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapsData from "@/lib/data/maps.json";
 import { DB, type Checkpoint, type Collectible, type Progress } from "@/lib/progress.ts";
 import { height, iconUrl, itemTitle, nearestCheckpoint, statusOf } from "@/lib/view.ts";
-import { createMapView, type Link, type MapImage, type MapView, type Marker } from "./createMapView.ts";
+import { createMapView, type Link, type MapView, type Marker } from "./createMapView.ts";
+import type { MapImage3D } from "./createMapView3D.ts";
 
 const MAPS = mapsData as unknown as {
-  world: MapImage;
+  world: MapImage3D;
   /** Each area drawn on its own, highest first, so areas stacked under others can be seen. */
-  areas: (MapImage & { name: string })[];
-  slices: (MapImage & { level: string; cut: number })[];
+  areas: (MapImage3D & { name: string })[];
+  slices: (MapImage3D & { level: string; cut: number })[];
   itemSlice: Record<string, number>;
 };
 
 const AREA_NAMES = MAPS.areas.map((a) => a.name);
 /** Level shown on the world map (null = the whole world), kept across categories. */
 let levelSetting: string | null = null;
+
+/** 2D or 3D maps, remembered in this browser. 3D needs WebGL; without it the switch isn't shown. */
+const DIMS_KEY = "qd-map-3d";
+function webglAvailable(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") ?? c.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
+}
+function useThreeD(): [boolean, boolean, (on: boolean) => void] {
+  const [can, setCan] = useState(false);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const ok = webglAvailable();
+    setCan(ok);
+    try { setOn(ok && localStorage.getItem(DIMS_KEY) === "1"); } catch { /* storage blocked */ }
+  }, []);
+  const set = (v: boolean) => {
+    setOn(v);
+    try { localStorage.setItem(DIMS_KEY, v ? "1" : "0"); } catch { /* storage blocked */ }
+  };
+  return [can, on, set];
+}
 
 const pt = (loc: [number, number, number] | number[]) => ({ x: loc[0], y: loc[1] });
 
@@ -45,21 +73,52 @@ function checkpointMarker(cp: Checkpoint, opts: { label?: boolean; emphasis?: bo
   return { x: cp.loc[0], y: cp.loc[1], kind: cp.kind, label: opts.label ? cp.name : undefined, emphasis: opts.emphasis, title: lines.join("\n") };
 }
 
-/** A map element made by createMapView, rebuilt when its content changes (as the original did). */
-function MapCanvas({ image, markers, links, fit, highlight, height: h }: {
-  image: MapImage; markers: Marker[]; links: Link[]; fit: (v: MapView) => void; highlight: Marker | null; height: number;
+/** A map element made by createMapView (or, in 3D, createMapView3D), rebuilt when its content changes. */
+function MapCanvas({ image, markers, links, fit, highlight, height: h, threeD }: {
+  image: MapImage3D; markers: Marker[]; links: Link[]; fit: (v: MapView) => void; highlight: Marker | null; height: number; threeD: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<MapView | null>(null);
+  const highlightRef = useRef(highlight);
+  highlightRef.current = highlight;
   useEffect(() => {
-    const v = createMapView(image, markers, { height: h, links });
-    box.current!.replaceChildren(v.el);
-    fit(v);
-    view.current = v;
-    return () => { v.destroy(); view.current = null; };
-  }, [image, markers, links, fit, h]);
+    let v: MapView | null = null;
+    let gone = false;
+    const show = (made: MapView) => {
+      v = made;
+      box.current!.replaceChildren(made.el);
+      fit(made);
+      made.highlight(highlightRef.current);
+      view.current = made;
+    };
+    if (threeD && image.height) {
+      // three.js is only downloaded once someone turns 3D on.
+      import("./createMapView3D.ts").then(({ createMapView3D }) => {
+        if (!gone) show(createMapView3D(image, markers, { height: h, links }));
+      });
+    } else {
+      show(createMapView(image, markers, { height: h, links }));
+    }
+    return () => { gone = true; v?.destroy(); view.current = null; };
+  }, [image, markers, links, fit, h, threeD]);
   useEffect(() => { view.current?.highlight(highlight); }, [highlight, markers]);
-  return <div ref={box} />;
+  return <div ref={box} style={{ minHeight: h }} />;
+}
+
+/** The 2D / 3D switch for both maps. */
+function DimsSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const opt = (three: boolean, label: string, title: string) => (
+    <button type="button" aria-pressed={on === three} title={title} onClick={() => onChange(three)}
+      className={`h-[28px] px-2 text-[13px] ${on === three ? "bg-brass/25 text-gilt" : "text-ash hover:text-bone"}`}>
+      {label}
+    </button>
+  );
+  return (
+    <span role="group" aria-label="Map style" className="flex shrink-0 overflow-hidden rounded-[3px] border border-seam bg-stone">
+      {opt(false, "2D", "Flat maps, seen from above")}
+      {opt(true, "3D", "Raised maps you can tilt and turn: drag to move, right-drag (or Ctrl + drag, or two fingers) to turn, scroll to zoom")}
+    </span>
+  );
 }
 
 function useMapHeight(): number {
@@ -76,8 +135,9 @@ function useMapHeight(): number {
 
 function Caption({ title, children, hint, extra }: { title: string; children?: ReactNode; hint?: string; extra?: ReactNode }) {
   return (
-    <figcaption className="mb-1.5 flex min-h-[30px] min-w-0 items-center gap-2">
-      <span className="flex min-w-0 items-baseline gap-2" title={hint}>
+    <figcaption className="mb-1.5 flex min-h-[30px] min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      {/* At least 6rem for the title; past that the controls wrap onto their own line (phones). */}
+      <span className="flex min-w-0 grow basis-[6rem] items-baseline gap-2" title={hint}>
         <span className="shrink-0 font-display text-[17px] text-gilt">{title}</span>
         <span className="truncate text-[13px] text-ash">{children}</span>
       </span>
@@ -92,11 +152,11 @@ function LevelControl({ level, onChange }: { level: string | null; onChange: (l:
   const i = order.indexOf(level);
   const step = "h-[28px] w-[28px] justify-center px-0 disabled:opacity-35";
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-1">
+    <span className="flex shrink-0 items-center gap-1">
       <button type="button" className={`btn ${step}`} disabled={i <= 0} onClick={() => onChange(order[i - 1])}
         title="Up a level" aria-label="Up a level">▲</button>
       <select aria-label="Level shown on the map" value={level ?? ""} onChange={(e) => onChange(e.target.value || null)}
-        className="h-[28px] max-w-[11rem] rounded-[3px] border border-seam bg-stone px-1.5 text-[13px] text-bone hover:border-brass">
+        className="h-[28px] max-w-[8.5rem] rounded-[3px] sm:max-w-[11rem] border border-seam bg-stone px-1.5 text-[13px] text-bone hover:border-brass">
         <option value="">Whole world</option>
         {AREA_NAMES.map((a) => <option key={a} value={a}>{a}</option>)}
       </select>
@@ -110,6 +170,7 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
   items: Collectible[]; progress: Progress; selected: Collectible; hovered: Collectible | null; onPick: (it: Collectible) => void;
 }) {
   const h = useMapHeight();
+  const [canThreeD, threeD, setThreeD] = useThreeD();
   // Marker clicks call the latest onPick without rebuilding the maps when it changes.
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
@@ -171,13 +232,17 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
   return (
     <div className="grid gap-3 min-[1250px]:grid-cols-2">
       <figure className="m-0 min-w-0">
-        <Caption title={area ? area.name : "World map"} extra={<LevelControl level={level} onChange={setLevel} />}
+        <Caption title={area ? area.name : "World map"}
+          extra={<span className="ml-auto flex shrink-0 items-center gap-2">
+            {canThreeD && <DimsSwitch on={threeD} onChange={setThreeD} />}
+            <LevelControl level={level} onChange={setLevel} />
+          </span>}
           hint={area ? "This area on its own, without the areas above or below it. Lighter = higher." : undefined}>
-          {area ? "this area only" : "hover a ◆ for its name, higher ground is lighter"}
+          {threeD ? "right-drag or two fingers to turn" : area ? "this area only" : "hover a ◆ for its name, higher ground is lighter"}
         </Caption>
         <div className="frame overflow-hidden p-1">
           <MapCanvas image={world.image} markers={world.markers} links={world.links} fit={world.fit}
-            highlight={hovered ? world.itemMarkers.get(hovered) ?? null : null} height={h} />
+            highlight={hovered ? world.itemMarkers.get(hovered) ?? null : null} height={h} threeD={threeD} />
         </div>
       </figure>
       <figure className="m-0 min-w-0">
@@ -189,7 +254,7 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
             </Caption>
             <div className="frame overflow-hidden p-1">
               <MapCanvas image={slice} markers={plan.markers} links={plan.links} fit={plan.fit}
-                highlight={hovered ? plan.itemMarkers.get(hovered) ?? null : null} height={h} />
+                highlight={hovered ? plan.itemMarkers.get(hovered) ?? null : null} height={h} threeD={threeD} />
             </div>
           </>
         ) : (

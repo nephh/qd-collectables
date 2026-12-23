@@ -7,6 +7,8 @@ Outputs (for the Collectibles tab):
                               areas stacked under one another can each be seen
   public/maps/slice_NNN.webp  "floor plans": geometry around a group of collectibles,
                               cut a few metres above them so roofs/ceilings don't hide them
+  public/maps/*_h.png         heights for the 3D view: each map's top surface, block-maxed down to
+                              at most HEIGHT_MAX px a side, 16 bits in red/green, blue = has geometry
   lib/data/maps.json          image bounds (world units) + which slice each collectible uses
 
 Reads the pak only (never writes to the game). Needs numpy + Pillow:
@@ -47,6 +49,7 @@ CUT_ABOVE = 350      # how far above the highest item the geometry is cut
 SHADE_DEPTH = 2600   # height range (below the cut) mapped to the colour ramp
 AREA_BELOW = 1500    # area maps: shared geometry kept from this far below an area's lowest item...
 AREA_NEAR = 4000     # ...and within this distance of the area's own geometry
+HEIGHT_MAX = 512     # 3D view: largest side of a height image (its mesh has one vertex per pixel)
 
 
 # ---------------------------------------------------------------- geometry
@@ -163,6 +166,24 @@ def shade(z, res, zlo, zhi):
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
 
 
+def save_height(z, name):
+    """Heights for the 3D view, as a lossless PNG: each pixel is the highest surface in a
+    step x step block of the map image. Returns the maps.json fields that describe it."""
+    H, W = z.shape
+    step = max(1, math.ceil(max(H, W) / HEIGHT_MAX))
+    h, w = math.ceil(H / step), math.ceil(W / step)
+    pad = np.full((h * step, w * step), -np.inf, dtype=np.float32)
+    pad[:H, :W] = z
+    blocks = pad.reshape(h, step, w, step).max(axis=(1, 3))
+    valid = np.isfinite(blocks)
+    zv = blocks[valid]
+    zlo, zhi = (float(zv.min()), float(zv.max())) if zv.size else (0.0, 1.0)
+    q = np.where(valid, np.round((blocks - zlo) / max(zhi - zlo, 1.0) * 65535), 0).astype(np.uint16)
+    rgb = np.stack([(q >> 8).astype(np.uint8), (q & 255).astype(np.uint8), np.where(valid, 255, 0).astype(np.uint8)], -1)
+    Image.fromarray(rgb, "RGB").save(os.path.join(OUT_IMG, name), optimize=True)
+    return dict(height=dict(file=name, size=[w, h], step=step, z=[round(zlo), round(zhi)]))
+
+
 # ---------------------------------------------------------------- areas
 def level_areas(data, levels):
     """Area of each level: the one most of its collectibles and save points are in. Levels with
@@ -250,7 +271,7 @@ def main():
     levels = load_samples(world)
     os.makedirs(OUT_IMG, exist_ok=True)
     for f in os.listdir(OUT_IMG):
-        if f.endswith(".webp"): os.remove(os.path.join(OUT_IMG, f))
+        if f.endswith((".webp", ".png")): os.remove(os.path.join(OUT_IMG, f))
 
     # World overview, framed on everything we might point at.
     pts = np.array([i["loc"] for i in data["items"] if i["loc"]] + [c["loc"] for c in data["checkpoints"]], float)
@@ -259,7 +280,8 @@ def main():
     z = rasterize(levels, wb, WORLD_RES)
     zv = z[np.isfinite(z)]
     shade(z, WORLD_RES, np.percentile(zv, 2), np.percentile(zv, 98)).save(os.path.join(OUT_IMG, "world.webp"), quality=82)
-    out = dict(world=dict(file="world.webp", bounds=[float(v) for v in wb], res=WORLD_RES, size=[z.shape[1], z.shape[0]]),
+    out = dict(world=dict(file="world.webp", bounds=[float(v) for v in wb], res=WORLD_RES, size=[z.shape[1], z.shape[0]],
+                          **save_height(z, "world_h.png")),
                slices=[], itemSlice={})
     print(f"World overview {z.shape[1]}x{z.shape[0]}")
 
@@ -271,7 +293,7 @@ def main():
         name = f"area_{n:02d}.webp"
         shade(z, WORLD_RES, np.percentile(zv, 2), np.percentile(zv, 98)).save(os.path.join(OUT_IMG, name), quality=82)
         out["areas"].append(dict(name=a["name"], file=name, bounds=[float(v) for v in a["bounds"]], res=WORLD_RES,
-                                 size=[z.shape[1], z.shape[0]], levels=a["levels"]))
+                                 size=[z.shape[1], z.shape[0]], levels=a["levels"], **save_height(z, f"area_{n:02d}_h.png")))
         print(f"  {a['name']:22s} {z.shape[1]}x{z.shape[0]}  {', '.join(a['levels'])}")
 
     for n, (level, band) in enumerate(plan_slices(data["items"])):
@@ -283,12 +305,12 @@ def main():
         name = f"slice_{n:03d}.webp"
         shade(z, SLICE_RES, cut - SHADE_DEPTH, cut).save(os.path.join(OUT_IMG, name), quality=80)
         out["slices"].append(dict(file=name, level=level, bounds=[float(v) for v in b], res=SLICE_RES,
-                                  size=[z.shape[1], z.shape[0]], cut=round(cut)))
+                                  size=[z.shape[1], z.shape[0]], cut=round(cut), **save_height(z, f"slice_{n:03d}_h.png")))
         for it in band: out["itemSlice"][it["id"]] = n
     with open(OUT_JSON, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))
-    total = sum(os.path.getsize(os.path.join(OUT_IMG, f)) for f in os.listdir(OUT_IMG))
-    print(f"{len(out['slices'])} floor plans, {total / 1e6:.1f} MB of images, {time.time() - t0:.0f}s")
+    size = lambda ext: sum(os.path.getsize(os.path.join(OUT_IMG, f)) for f in os.listdir(OUT_IMG) if f.endswith(ext)) / 1e6
+    print(f"{len(out['slices'])} floor plans, {size('.webp'):.1f} MB of images, {size('.png'):.1f} MB of heights, {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

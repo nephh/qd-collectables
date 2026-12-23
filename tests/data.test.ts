@@ -104,4 +104,20 @@ describe("rendered maps", () => {
       expect(s.cut).toBeGreaterThan(z);
     }
   });
+
+  it("has a height image for the 3D view of every map, matching its map image", () => {
+    type Height = { file: string; size: [number, number]; step: number; z: [number, number] };
+    const all = [maps.world, ...maps.areas, ...maps.slices] as unknown as { file: string; size: [number, number]; height: Height }[];
+    for (const m of all) {
+      const h = m.height;
+      expect(h, m.file).toBeDefined();
+      expect(existsSync(join("public", "maps", h.file)), h.file).toBe(true);
+      expect(h.file.endsWith(".png"), h.file).toBe(true);
+      // Covers the whole map image, at most 512 px a side.
+      expect(h.size[0] * h.step).toBeGreaterThanOrEqual(m.size[0]);
+      expect(h.size[1] * h.step).toBeGreaterThanOrEqual(m.size[1]);
+      expect(Math.max(...h.size)).toBeLessThanOrEqual(512);
+      expect(h.z[1]).toBeGreaterThanOrEqual(h.z[0]);
+    }
+  });
 });

@@ -81,6 +81,11 @@
 .mk:hover rect { fill: var(--color-gilt); }
 .links line { stroke: #fff6dc; opacity: 0.85; fill: none; pointer-events: none; }
 .mk text { fill: #fff6dc; stroke: #0e0c09; paint-order: stroke; font-family: var(--font-sans); font-weight: 700; pointer-events: none; }
+/* 3D maps: the relief is a canvas, the markers an SVG layer over it. */
+.mapview3d canvas { display: block; filter: sepia(0.55) saturate(0.85) brightness(0.95); }
+.mapview3d svg.overlay { position: absolute; inset: 0; pointer-events: none; }
+.mapview3d .mk { pointer-events: auto; }
+.map-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-ash); font-size: 13px; }
 .map-tip {
   position: absolute; z-index: 2; pointer-events: none; max-width: 270px; padding: 7px 10px 7px; border-radius: 3px;
   background: rgba(22, 18, 13, 0.96); color: var(--color-bone); border: 1px solid #b8954f80; font-size: 12.5px; line-height: 1.4;
