@@ -120,4 +120,12 @@ describe("rendered maps", () => {
       expect(h.z[1]).toBeGreaterThanOrEqual(h.z[0]);
     }
   });
+
+  it("has a textured version (the game's own colours) of every map for the 3D view", () => {
+    const all = [maps.world, ...maps.areas, ...maps.slices] as unknown as { file: string; texture?: string }[];
+    for (const m of all) {
+      expect(m.texture, m.file).toBe(m.file.replace(".webp", "_tex.webp"));
+      expect(existsSync(join("public", "maps", m.texture!)), m.texture).toBe(true);
+    }
+  });
 });

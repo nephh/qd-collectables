@@ -8,7 +8,7 @@
  * Scene units are map-image pixels: x = image column, z = image row, y = height (cm / res).
  */
 import {
-  BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene,
+  AmbientLight, BufferAttribute, BufferGeometry, DirectionalLight, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene,
   SRGBColorSpace, Texture, TextureLoader, Vector3, WebGLRenderer,
 } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
@@ -26,7 +26,8 @@ export interface HeightImage {
   z: [number, number];
 }
 
-export type MapImage3D = MapImage & { height: HeightImage };
+/** A map with its heights and, if rendered, its textured version (the game's own colours). */
+export type MapImage3D = MapImage & { height: HeightImage; texture?: string };
 
 /** Heights are drawn at this fraction of true scale: the game is very vertical, and at full height cliffs and shell walls hide the floors. */
 const EXAGGERATION = 0.4;
@@ -92,6 +93,7 @@ function relief(img: MapImage3D): Promise<Relief> {
       geometry.setAttribute("position", new BufferAttribute(pos, 3));
       geometry.setAttribute("uv", new BufferAttribute(uv, 2));
       geometry.setIndex(new BufferAttribute(index.slice(0, k), 1));
+      geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
       /** Scene height of the surface at an image pixel (bilinear between vertices). */
       const heightAt = (cpx: number, rpx: number) => {
@@ -147,6 +149,13 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
   renderer.outputColorSpace = SRGBColorSpace;
   const canvas = renderer.domElement;
   const scene = new Scene();
+  // The map image already has its hill shading baked in, so the light here is mostly even
+  // from above: floors keep their colours, while the steep sides of cliffs and walls (where
+  // the top-down image can only be smeared downwards) come out darker and recede.
+  scene.add(new AmbientLight(0xffffff, 0.55));
+  const sun = new DirectionalLight(0xffffff, 2.6);
+  sun.position.set(-0.25, 1, -0.2);
+  scene.add(sun);
   const camera = new PerspectiveCamera(FOV, 1, 1, 100000);
   const controls = new MapControls(camera, canvas);
   controls.zoomToCursor = true;
@@ -336,9 +345,12 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
   wrap.append(canvas, overlay, ctrls, tip, loading);
 
   let alive = true;
-  Promise.all([relief(img), texture(img.file)]).then(([rel, tex]) => {
+  // The textured render shows the game's own colours; the height-shaded one is the fallback
+  // (and gets the same warm tint as the 2D map).
+  if (!img.texture) wrap.classList.add("untextured");
+  Promise.all([relief(img), texture(img.texture ?? img.file)]).then(([rel, tex]) => {
     if (!alive) return;
-    const mesh = new Mesh(rel.geometry, new MeshBasicMaterial({ map: tex }));
+    const mesh = new Mesh(rel.geometry, new MeshLambertMaterial({ map: tex }));
     scene.add(mesh);
     ground = rel.heightAt;
     for (const it of items) it.p.y = ground(it.p.x, it.p.z) + 2;
@@ -375,7 +387,7 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
       controls.dispose();
-      scene.traverse((o) => { if (o instanceof Mesh) (o.material as MeshBasicMaterial).dispose(); });
+      scene.traverse((o) => { if (o instanceof Mesh) (o.material as MeshLambertMaterial).dispose(); });
       renderer.dispose();
       renderer.forceContextLoss();
     },

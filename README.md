@@ -43,13 +43,14 @@ React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
   - Both draw a line from the item to its nearest save point. Clicking a marker selects the
     item and scrolls the list to it; hovering a row highlights its marker.
   - **2D / 3D switch** (next to the level control, for both maps; remembered in localStorage
-    `qd-map-3d`, 2D by default, hidden without WebGL). 3D lays the same map image over a
-    raised relief built from its heights: drag to move, right-drag / Ctrl or Shift + drag / two
+    `qd-map-3d`, 2D by default, hidden without WebGL). 3D lays a textured version of the map
+    (the game's own surface colours) over a raised relief built from its heights: drag to move, right-drag / Ctrl or Shift + drag / two
     fingers to turn, scroll to zoom, and the same + / − / ⤢ buttons. Markers, labels, tooltips,
     the save point line, clicking and highlighting are the same SVG markers as in 2D, re-placed
     whenever the camera moves, so they behave identically (and, as in 2D, are never hidden
     behind hills). Heights are drawn at 0.4x: at true scale the game's cliffs and shell walls
-    hide the floors. Empty space (no geometry) is left out of the mesh so ledges end at their
+    hide the floors. The relief is lit mostly from above, so floors keep their colours and the
+    steep sides of walls (where a top-down image can only be smeared downwards) come out darker. Empty space (no geometry) is left out of the mesh so ledges end at their
     edges. three.js and the height images are only downloaded once 3D is turned on.
 - **Interactive map for console players** (no save file): a *Console player?* box on the
   landing page opens every collectible on the same maps and lists, with a checkbox on each row
@@ -195,6 +196,14 @@ save point, an icon, a floor plan and an area map).
     lowest item and just above its highest, near the area's own geometry.
   - `slice_NNN.webp`: floor plans, one per group of items on the same level within 15 m of
     height, cut 3.5 m above the highest of them.
+  - `*_tex.webp`: the same maps in the game's own colours, for the 3D view. Every sample also
+    takes the colour of its surface: the mesh's first UV channel gives the spot on the texture,
+    the triangle's section gives the material slot, the component's `OverrideMaterials` (or
+    the mesh's `StaticMaterials`) gives the material, and the material's `Texture_Main`
+    parameter (or its parent's) is the base colour texture, averaged down to 64x64 since a
+    map pixel covers 40-64 cm. The top surface's colour is lit by the same hill shading and
+    darkened a little with depth. About 1 in 8 materials (engine and effect materials) have
+    no base colour and get a neutral stone colour. Rendering everything takes about 2 minutes.
   - `*_h.png`: heights for the 3D view, one per image above: the top surface, max-pooled to at
     most 512 px a side, as 16 bits in red/green (blue = there is geometry). Lossless PNG,
     since the 3D view reads the values back.
