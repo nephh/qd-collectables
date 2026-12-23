@@ -105,27 +105,21 @@ describe("rendered maps", () => {
     }
   });
 
-  it("has a height image for the 3D view of every map, matching its map image", () => {
-    type Height = { file: string; size: [number, number]; step: number; z: [number, number] };
-    const all = [maps.world, ...maps.areas, ...maps.slices] as unknown as { file: string; size: [number, number]; height: Height }[];
-    for (const m of all) {
-      const h = m.height;
-      expect(h, m.file).toBeDefined();
-      expect(existsSync(join("public", "maps", h.file)), h.file).toBe(true);
-      expect(h.file.endsWith(".png"), h.file).toBe(true);
-      // Covers the whole map image, at most 512 px a side.
-      expect(h.size[0] * h.step).toBeGreaterThanOrEqual(m.size[0]);
-      expect(h.size[1] * h.step).toBeGreaterThanOrEqual(m.size[1]);
-      expect(Math.max(...h.size)).toBeLessThanOrEqual(512);
-      expect(h.z[1]).toBeGreaterThanOrEqual(h.z[0]);
+  it("has the game's geometry for the 3D view: a pack per area, the whole world, and textures", () => {
+    const meshes = JSON.parse(readFileSync("lib/data/meshes.json", "utf-8")) as {
+      materials: { tex: number | null }[];
+      areas: { name: string; file: string; bounds: number[] }[];
+      world: { file: string };
+    };
+    // Same areas, same order as the 2D area maps (the 3D view finds an area's pack by index).
+    expect(meshes.areas.map((a) => a.name)).toEqual(maps.areas.map((a) => a.name));
+    for (const f of [...meshes.areas.map((a) => a.file), meshes.world.file]) {
+      expect(existsSync(join("public", "maps", f)), f).toBe(true);
+      expect(readFileSync(join("public", "maps", f)).subarray(0, 2).toString("hex"), f).toBe("1f8b"); // gzip
     }
-  });
-
-  it("has a textured version (the game's own colours) of every map for the 3D view", () => {
-    const all = [maps.world, ...maps.areas, ...maps.slices] as unknown as { file: string; texture?: string }[];
-    for (const m of all) {
-      expect(m.texture, m.file).toBe(m.file.replace(".webp", "_tex.webp"));
-      expect(existsSync(join("public", "maps", m.texture!)), m.texture).toBe(true);
-    }
+    for (const a of meshes.areas) expect(a.bounds).toHaveLength(6);
+    const tex = new Set(meshes.materials.map((m) => m.tex).filter((t): t is number => t !== null));
+    expect(tex.size).toBeGreaterThan(500);
+    for (const t of tex) expect(existsSync(join("public", "maps", "3d", "tex", `${t}.webp`)), String(t)).toBe(true);
   });
 });

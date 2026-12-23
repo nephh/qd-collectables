@@ -1,127 +1,182 @@
 /**
- * The 3D version of createMapView: the same map image laid over a relief built from the map's
- * height image (tools/render_maps.py), which you can tilt and turn. It takes the same markers
- * and links and returns the same MapView, so MapPair treats both alike. Markers are an SVG layer
- * on top, re-projected whenever the camera moves, so they keep their look, size, tooltips and
- * clicks; like the 2D map they are never hidden behind hills.
+ * The 3D version of createMapView: the game's own level geometry and textures (exported by
+ * tools/export_meshes.py), which you can tilt and turn. It takes the same markers and links and
+ * returns the same MapView, so MapPair treats both alike. Markers are an SVG layer on top,
+ * re-projected whenever the camera moves, so they keep their look, size, tooltips and clicks;
+ * like the 2D map they are never hidden behind walls.
  *
- * Scene units are map-image pixels: x = image column, z = image row, y = height (cm / res).
+ * Scene units are metres: x = Unreal Y, y = Unreal Z (up), z = -Unreal X.
  */
 import {
-  AmbientLight, BufferAttribute, BufferGeometry, DirectionalLight, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene,
-  SRGBColorSpace, Texture, TextureLoader, Vector3, WebGLRenderer,
+  AmbientLight, Box3, BufferAttribute, BufferGeometry, Color, DataUtils, DirectionalLight, DoubleSide, FrontSide,
+  HemisphereLight, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, Material, Matrix4,
+  MeshLambertMaterial, PerspectiveCamera, Plane, RepeatWrapping, SRGBColorSpace, Scene, Texture,
+  TextureLoader, Vector3, WebGLRenderer,
 } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
+import meshesData from "@/lib/data/meshes.json";
 import type { Link, MapImage, MapView, Marker } from "./createMapView.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** A map's height image (see save_height in tools/render_maps.py). */
-export interface HeightImage {
-  file: string;
-  /** Pixels across and down; each covers step x step map-image pixels. */
-  size: [number, number];
-  step: number;
-  /** Heights (cm) that 0 and 65535 stand for. */
-  z: [number, number];
+const MESHES = meshesData as unknown as {
+  /** hide: a backdrop (distant cliffs around an area) that would wall off the view from above. */
+  materials: { tex: number | null; alpha: boolean; two: boolean; hide?: boolean }[];
+  untextured: [number, number, number];
+  areas: { name: string; file: string; bounds: number[] }[];
+  world: { file: string };
+};
+
+/** What a 3D map shows: the whole world, one area (by its index in maps.json), or a floor plan
+ * (its bounds, and the height above which everything is cut away). */
+export type Scene3D = { kind: "world" } | { kind: "area"; index: number } | { kind: "plan"; bounds: number[]; cut: number };
+
+/** Geometry files for a scene. A floor plan loads every area it reaches, as the 2D one shows all levels. */
+function packFiles(s: Scene3D): string[] {
+  if (s.kind === "world") return [MESHES.world.file];
+  if (s.kind === "area") return [MESHES.areas[s.index].file];
+  const [x0, x1, y0, y1] = s.bounds;
+  return MESHES.areas
+    .filter(({ bounds: [ax0, ax1, ay0, ay1, az0, az1] }) => ax1 >= x0 && ax0 <= x1 && ay1 >= y0 && ay0 <= y1 && az0 <= s.cut && az1 >= s.cut - 6000)
+    .map((a) => a.file);
 }
 
-/** A map with its heights and, if rendered, its textured version (the game's own colours). */
-export type MapImage3D = MapImage & { height: HeightImage; texture?: string };
-
-/** Heights are drawn at this fraction of true scale: the game is very vertical, and at full height cliffs and shell walls hide the floors. */
-const EXAGGERATION = 0.4;
 /** Starting tilt (radians from straight down) and the steepest allowed. */
 const TILT = 0.85;
-const MAX_TILT = 1.25;
+const MAX_TILT = 1.3;
 const FOV = 40;
 
-// ---- loading, cached per file: maps are rebuilt on every selection.
-interface Relief { geometry: BufferGeometry; heightAt: (c: number, r: number) => number }
-const reliefs = new Map<string, Promise<Relief>>();
-const textures = new Map<string, Promise<Texture>>();
+/** Unreal world position (cm) -> scene (m). */
+const toScene = (x: number, y: number, z: number) => new Vector3(y / 100, z / 100, -x / 100);
 
 /** The camera's angle, kept across rebuilds and between the two maps, so picking an item doesn't undo a turn. */
 const angle = { tilt: TILT, turn: 0 };
 
-async function loadHeights(h: HeightImage): Promise<{ q: Float32Array; valid: Uint8Array }> {
-  const blob = await (await fetch(`/maps/${h.file}`)).blob();
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  const [w, hh] = h.size;
-  const canvas = document.createElement("canvas");
-  canvas.width = w; canvas.height = hh;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(bmp, 0, 0);
-  bmp.close();
-  const px = ctx.getImageData(0, 0, w, hh).data;
-  const q = new Float32Array(w * hh), valid = new Uint8Array(w * hh);
-  const [zlo, zhi] = h.z;
-  for (let i = 0; i < w * hh; i++) {
-    valid[i] = px[i * 4 + 2] > 127 ? 1 : 0;
-    q[i] = valid[i] ? zlo + ((px[i * 4] * 256 + px[i * 4 + 1]) / 65535) * (zhi - zlo) : zlo;
-  }
-  return { q, valid };
+// ---------------------------------------------------------------- loading
+interface Group { geometry: BufferGeometry; mats: number[]; matrices: Float32Array; n: number; foliage: boolean }
+interface Pack { groups: Group[]; bounds: number[] }
+
+const packs = new Map<string, Promise<Pack>>();
+const MAX_PACKS = 5;
+
+async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const b = new Uint8Array(buf);
+  // A host may already have undone the gzip (Content-Encoding); then it's used as it is.
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return buf;
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).arrayBuffer();
 }
 
-function relief(img: MapImage3D): Promise<Relief> {
-  const key = img.height.file;
-  let p = reliefs.get(key);
-  if (!p) {
-    p = loadHeights(img.height).then(({ q, valid }) => {
-      const { size: [w, h], step, z: [zlo] } = img.height;
-      const [W, H] = img.size;
-      const toY = (cm: number) => ((cm - zlo) / img.res) * EXAGGERATION;
-      const pos = new Float32Array(w * h * 3), uv = new Float32Array(w * h * 2);
-      for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
-        const i = r * w + c;
-        // Each height pixel is the top of a step x step block; put its vertex at the block's centre.
-        const x = Math.min((c + 0.5) * step, W), zz = Math.min((r + 0.5) * step, H);
-        pos[i * 3] = x; pos[i * 3 + 1] = toY(q[i]); pos[i * 3 + 2] = zz;
-        uv[i * 2] = x / W; uv[i * 2 + 1] = 1 - zz / H;
-      }
-      // Two triangles per square of vertices, leaving out any that touch empty space (no
-      // geometry there), so floors and ledges end at their edges instead of dropping in walls
-      // to the bottom of the map.
-      const index = new Uint32Array((w - 1) * (h - 1) * 6);
-      let k = 0;
-      for (let r = 0; r < h - 1; r++) for (let c = 0; c < w - 1; c++) {
-        const a = r * w + c, b = a + 1, d = a + w, e = d + 1;
-        if (valid[a] && valid[d] && valid[b]) { index[k++] = a; index[k++] = d; index[k++] = b; }
-        if (valid[b] && valid[d] && valid[e]) { index[k++] = b; index[k++] = d; index[k++] = e; }
-      }
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new BufferAttribute(pos, 3));
-      geometry.setAttribute("uv", new BufferAttribute(uv, 2));
-      geometry.setIndex(new BufferAttribute(index.slice(0, k), 1));
-      geometry.computeVertexNormals();
-      geometry.computeBoundingSphere();
-      /** Scene height of the surface at an image pixel (bilinear between vertices). */
-      const heightAt = (cpx: number, rpx: number) => {
-        const fc = Math.min(Math.max(cpx / step - 0.5, 0), w - 1), fr = Math.min(Math.max(rpx / step - 0.5, 0), h - 1);
-        const c0 = Math.floor(fc), r0 = Math.floor(fr), c1 = Math.min(c0 + 1, w - 1), r1 = Math.min(r0 + 1, h - 1);
-        const tc = fc - c0, tr = fr - r0;
-        const v = (rr: number, cc: number) => q[rr * w + cc];
-        const cm = (v(r0, c0) * (1 - tc) + v(r0, c1) * tc) * (1 - tr) + (v(r1, c0) * (1 - tc) + v(r1, c1) * tc) * tr;
-        return toY(cm);
-      };
-      return { geometry, heightAt };
-    });
-    p.catch(() => reliefs.delete(key));
-    reliefs.set(key, p);
+function parsePack(buf: ArrayBuffer): Pack {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x314d4451) throw new Error("not a QDM1 pack"); // "QDM1"
+  const hlen = dv.getUint32(4, true);
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hlen))) as {
+    meshes: { v: number; i: number; idx32: boolean; pos: number; nrm: number; uv: number; idx: number; min: number[]; max: number[]; sections: number[][] }[];
+    groups: { mesh: number; mats: number[]; mirrored: boolean | "flat"; foliage: boolean; shell: boolean; inst: number; n: number }[];
+    bounds: number[];
+  };
+  const base = (8 + hlen + 3) & ~3;
+  const geos = header.meshes.map((m) => {
+    const q = new Int16Array(buf, base + m.pos, m.v * 3);
+    const pos = new Float32Array(m.v * 3);
+    for (let k = 0; k < 3; k++) {
+      const lo = m.min[k], span = (m.max[k] - m.min[k]) / 65535;
+      for (let i = k; i < pos.length; i += 3) pos[i] = lo + (q[i] + 32768) * span;
+    }
+    const half = new Uint16Array(buf, base + m.uv, m.v * 2);
+    const uv = new Float32Array(m.v * 2);
+    for (let i = 0; i < uv.length; i++) uv[i] = DataUtils.fromHalfFloat(half[i]);
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(pos, 3));
+    // The game's normals: 4 signed bytes per vertex, of which x, y, z are used.
+    g.setAttribute("normal", new InterleavedBufferAttribute(new InterleavedBuffer(new Int8Array(buf, base + m.nrm, m.v * 4), 4), 3, 0, true));
+    g.setAttribute("uv", new BufferAttribute(uv, 2));
+    const idx = m.idx32 ? new Uint32Array(buf, base + m.idx, m.i) : new Uint16Array(buf, base + m.idx, m.i);
+    g.setIndex(new BufferAttribute(idx, 1));
+    m.sections.forEach(([, first, count], k) => g.addGroup(first, count, k));
+    return { g, m };
+  });
+  const reversed = new Map<number, BufferGeometry>();
+  /** The same mesh with each triangle reversed, for placements with a negative scale. */
+  const flipped = (k: number) => {
+    let r = reversed.get(k);
+    if (!r) {
+      const { g } = geos[k];
+      const src = g.index!.array;
+      const dst = src instanceof Uint32Array ? new Uint32Array(src.length) : new Uint16Array(src.length);
+      for (let i = 0; i < src.length; i += 3) { dst[i] = src[i]; dst[i + 1] = src[i + 2]; dst[i + 2] = src[i + 1]; }
+      r = new BufferGeometry();
+      for (const [name, attr] of Object.entries(g.attributes)) r.setAttribute(name, attr);
+      r.setIndex(new BufferAttribute(dst, 1));
+      for (const gr of g.groups) r.addGroup(gr.start, gr.count, gr.materialIndex);
+      reversed.set(k, r);
+    }
+    return r;
+  };
+  const groups = header.groups.map((gr) => {
+    const { g, m } = geos[gr.mesh];
+    return {
+      geometry: gr.mirrored === true ? flipped(gr.mesh) : g,
+      // Section k of the mesh uses the material of its slot.
+      mats: m.sections.map(([slot]) => gr.mats[slot] ?? gr.mats[0] ?? -1),
+      matrices: new Float32Array(buf, base + gr.inst, gr.n * 12),
+      n: gr.n,
+      foliage: gr.foliage,
+    };
+  });
+  return { groups, bounds: header.bounds };
+}
+
+function loadPack(file: string): Promise<Pack> {
+  let p = packs.get(file);
+  if (p) { packs.delete(file); packs.set(file, p); return p; }   // most recently used last
+  p = fetch(`/maps/${file}`)
+    .then((r) => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); })
+    .then(gunzip)
+    .then(parsePack);
+  p.catch(() => packs.delete(file));
+  packs.set(file, p);
+  // Keep the last few: going back to an area is instant, and memory stays bounded.
+  while (packs.size > MAX_PACKS) {
+    const [oldest, old] = packs.entries().next().value!;
+    packs.delete(oldest);
+    old.then((pk) => { for (const gr of pk.groups) gr.geometry.dispose(); }).catch(() => {});
   }
   return p;
 }
 
-function texture(file: string): Promise<Texture> {
-  let p = textures.get(file);
-  if (!p) {
-    p = new TextureLoader().loadAsync(`/maps/${file}`).then((t) => { t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t; });
-    p.catch(() => textures.delete(file));
-    textures.set(file, p);
+// ---- materials and textures (shared by every view)
+const loader = new TextureLoader();
+const textures = new Map<number, Texture>();
+const materials = new Map<number, Material>();
+
+function texture(id: number): Texture {
+  let t = textures.get(id);
+  if (!t) {
+    t = loader.load(`/maps/3d/tex/${id}.webp`);
+    t.colorSpace = SRGBColorSpace;
+    t.wrapS = t.wrapT = RepeatWrapping;   // the game's textures tile
+    t.anisotropy = 4;
+    textures.set(id, t);
   }
-  return p;
+  return t;
 }
 
+function material(id: number): Material {
+  let m = materials.get(id);
+  if (!m) {
+    const info = MESHES.materials[id];
+    m = info?.tex != null
+      ? new MeshLambertMaterial({ map: texture(info.tex), alphaTest: info.alpha ? 0.5 : 0, side: info.two ? DoubleSide : FrontSide })
+      : new MeshLambertMaterial({ color: new Color().setRGB(...(MESHES.untextured.map((c) => c / 255) as [number, number, number]), SRGBColorSpace) });
+    if (info?.hide) m.visible = false;
+    materials.set(id, m);
+  }
+  return m;
+}
+
+// ---------------------------------------------------------------- view
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const e = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
@@ -134,34 +189,30 @@ function rank(m: Marker): number {
   return { save: 0, teleporter: 0, got: 1, unknown: 2, missing: 2 }[m.kind];
 }
 
-export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { height?: number; links?: Link[] } = {}): MapView {
-  const [W, H] = img.size;
-  const [, xmax, ymin] = img.bounds;
-  const toPx = (x: number, y: number) => ({ c: (y - ymin) / img.res, r: (xmax - x) / img.res });
-
+export function createMapView3D(img: MapImage, markers: Marker[], opts: { height?: number; links?: Link[]; scene: Scene3D }): MapView {
   const wrap = document.createElement("div");
   wrap.className = "mapview mapview3d";
   wrap.style.height = `${opts.height ?? 420}px`;
 
-  const renderer = new WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+  const renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x0e0c09);
   renderer.outputColorSpace = SRGBColorSpace;
+  // Floor plans: everything a few metres above the item is cut away, as in 2D.
+  if (opts.scene.kind === "plan") renderer.clippingPlanes = [new Plane(new Vector3(0, -1, 0), opts.scene.cut / 100)];
   const canvas = renderer.domElement;
   const scene = new Scene();
-  // The map image already has its hill shading baked in, so the light here is mostly even
-  // from above: floors keep their colours, while the steep sides of cliffs and walls (where
-  // the top-down image can only be smeared downwards) come out darker and recede.
-  scene.add(new AmbientLight(0xffffff, 0.55));
-  const sun = new DirectionalLight(0xffffff, 2.6);
-  sun.position.set(-0.25, 1, -0.2);
+  scene.add(new HemisphereLight(0xfff4e0, 0x2a2620, 1.1));
+  scene.add(new AmbientLight(0xffffff, 0.35));
+  const sun = new DirectionalLight(0xfff1d6, 2.2);
+  sun.position.set(-0.4, 1, -0.3);
   scene.add(sun);
-  const camera = new PerspectiveCamera(FOV, 1, 1, 100000);
+  const camera = new PerspectiveCamera(FOV, 1, 0.3, 20000);
   const controls = new MapControls(camera, canvas);
   controls.zoomToCursor = true;
   controls.maxPolarAngle = MAX_TILT;
-  controls.minDistance = 40;
-  controls.maxDistance = Math.max(W, H) * 4;
+  controls.minDistance = 3;
+  controls.maxDistance = 6000;
   controls.zoomSpeed = 1.2;
 
   const overlay = svg("svg", { class: "overlay" });
@@ -179,7 +230,7 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
   const lines = (opts.links ?? []).map((l) => {
     const line = svg("line");
     linkLayer.append(line);
-    return { l, line };
+    return { a: toScene(l.from.x, l.from.y, (l.from.z ?? 0) + 40), b: toScene(l.to.x, l.to.y, (l.to.z ?? 0) + 40), line };
   });
   const items: { m: Marker; g: SVGGElement; dot: SVGElement; hit: SVGCircleElement; text?: SVGTextElement; p: Vector3 }[] = [];
   for (const m of [...markers].sort((a, b) => rank(a) - rank(b))) {
@@ -202,11 +253,10 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
     }
     g.dataset.name = m.title.split("\n")[0];
     layer.append(g);
-    const { c, r } = toPx(m.x, m.y);
-    items.push({ m, g, dot, hit, text, p: new Vector3(c, 0, r) });
+    // A little above the spot, so the marker sits on the floor rather than in it.
+    items.push({ m, g, dot, hit, text, p: toScene(m.x, m.y, (m.z ?? 0) + 40) });
   }
-  hideMarkers(true);
-  function hideMarkers(h: boolean) { overlay.style.visibility = h ? "hidden" : "visible"; }
+  overlay.style.visibility = "hidden";
 
   function showTip(m: Marker, ev: PointerEvent) {
     const [head, ...rest] = m.title.split("\n");
@@ -271,9 +321,8 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
         text.setAttribute("stroke-width", "3");
       }
     }
-    for (const { l, line } of lines) {
-      const a = toPx(l.from.x, l.from.y), b = toPx(l.to.x, l.to.y);
-      const pa = project(new Vector3(a.c, ground(a.c, a.r), a.r), w, h), pb = project(new Vector3(b.c, ground(b.c, b.r), b.r), w, h);
+    for (const { a, b, line } of lines) {
+      const pa = project(a, w, h), pb = project(b, w, h);
       line.style.display = pa.ok && pb.ok ? "" : "none";
       line.setAttribute("x1", String(pa.x)); line.setAttribute("y1", String(pa.y));
       line.setAttribute("x2", String(pb.x)); line.setAttribute("y2", String(pb.y));
@@ -288,7 +337,7 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
   controls.addEventListener("end", () => wrap.classList.remove("dragging"));
 
   // ---- camera framing
-  let ground = (_c: number, _r: number) => 0;
+  const box = new Box3();
   const resize = () => {
     const w = wrap.clientWidth, h = wrap.clientHeight;
     if (!w || !h) return false;
@@ -298,12 +347,11 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
     camera.updateProjectionMatrix();
     return true;
   };
-  /** Look at image pixel (c, r) from the remembered angle, far enough back to see `width` image pixels across. */
-  const look = (c: number, r: number, width: number, tilt = angle.tilt, turn = angle.turn) => {
+  /** Look at a scene point from the remembered angle, far enough back to see `width` metres across. */
+  const look = (target: Vector3, width: number, tilt = angle.tilt, turn = angle.turn) => {
     const vfov = (FOV * Math.PI) / 180;
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
     const dist = Math.min(Math.max((width / 2) / Math.tan(hfov / 2), controls.minDistance), controls.maxDistance);
-    const target = new Vector3(c, ground(c, r), r);
     controls.target.copy(target);
     camera.position.set(
       target.x + dist * Math.sin(tilt) * Math.sin(turn),
@@ -314,10 +362,17 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
     controls.update();
     requestDraw();
   };
-  const fitAll = () => look(W / 2, H / 2, Math.max(W, H * camera.aspect) * 1.05, TILT, 0);
-  const maxWidth = () => Math.max(W, H) * 3;
+  const [bx0, bx1, by0, by1] = img.bounds;
+  const fitAll = () => {
+    const c = box.isEmpty() ? toScene((bx0 + bx1) / 2, (by0 + by1) / 2, 0) : box.getCenter(new Vector3());
+    c.x = (by0 + by1) / 200; c.z = -(bx0 + bx1) / 200;     // centre on the map's own frame
+    const w = (by1 - by0) / 100, d = (bx1 - bx0) / 100;
+    look(c, Math.max(w, d * camera.aspect) * 1.05, TILT, 0);
+  };
+  const pxToM = (px: number) => (px * img.res) / 100;
+  const maxWidth = () => (Math.max(bx1 - bx0, by1 - by0) / 100) * 3;
 
-  // Framing asked for before the relief has loaded (or before the element has a size) waits.
+  // Framing asked for before the geometry has loaded (or before the element has a size) waits.
   let pending: (() => void) | null = fitAll;
   const whenReady = (go: () => void) => { if (ready && wrap.clientWidth > 0) { pending = null; go(); } else pending = go; };
 
@@ -345,20 +400,36 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
   wrap.append(canvas, overlay, ctrls, tip, loading);
 
   let alive = true;
-  // The textured render shows the game's own colours; the height-shaded one is the fallback
-  // (and gets the same warm tint as the 2D map).
-  if (!img.texture) wrap.classList.add("untextured");
-  Promise.all([relief(img), texture(img.texture ?? img.file)]).then(([rel, tex]) => {
+  const meshes: InstancedMesh[] = [];
+  const m4 = new Matrix4();
+  Promise.all(packFiles(opts.scene).map(loadPack)).then((loaded) => {
     if (!alive) return;
-    const mesh = new Mesh(rel.geometry, new MeshLambertMaterial({ map: tex }));
-    scene.add(mesh);
-    ground = rel.heightAt;
-    for (const it of items) it.p.y = ground(it.p.x, it.p.z) + 2;
+    for (const pk of loaded) {
+      const [x0, x1, y0, y1, z0, z1] = pk.bounds;
+      box.expandByPoint(toScene(x0, y0, z0)).expandByPoint(toScene(x1, y1, z1));
+      for (const gr of pk.groups) {
+        const im = new InstancedMesh(gr.geometry, gr.mats.map(material), gr.n);
+        const a = gr.matrices;
+        for (let i = 0; i < gr.n; i++) {
+          const o = i * 12;
+          m4.set(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], a[o + 6], a[o + 7], a[o + 8], a[o + 9], a[o + 10], a[o + 11], 0, 0, 0, 1);
+          im.setMatrixAt(i, m4);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        scene.add(im);
+        meshes.push(im);
+      }
+    }
     ready = true;
     loading.remove();
-    hideMarkers(false);
+    overlay.style.visibility = "visible";
     if (resize() && pending) { const p = pending; pending = null; p(); }
     requestDraw();
+    // Textures arrive after the geometry: draw again as they do.
+    let left = 20;
+    const again = () => { requestDraw(); if (alive && --left > 0) setTimeout(again, 400); };
+    setTimeout(again, 400);
   }).catch(() => { loading.textContent = "The 3D map couldn’t be loaded. Switch back to 2D."; });
 
   const observer = new ResizeObserver(() => {
@@ -368,18 +439,24 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
   });
   observer.observe(wrap);
 
+  /** Height to look at: the points' own, else the middle of what's loaded. */
+  const groundZ = (points: { z?: number }[]) => {
+    const zs = points.map((p) => p.z).filter((z): z is number => z !== undefined);
+    return zs.length ? zs.reduce((a, b) => a + b, 0) / zs.length : box.isEmpty() ? 0 : box.getCenter(new Vector3()).y * 100;
+  };
+
   return {
     el: wrap,
     focus(x, y, zoom = 4) {
-      whenReady(() => { const { c, r } = toPx(x, y); look(c, r, Math.min(W, Math.max(60, W / zoom))); });
+      whenReady(() => look(toScene(x, y, groundZ([])), Math.max(10, (by1 - by0) / 100 / zoom)));
     },
     fitTo(points, minWidthPx = 300) {
       whenReady(() => {
-        const px = points.map((p) => toPx(p.x, p.y));
-        const c0 = Math.min(...px.map((p) => p.c)), c1 = Math.max(...px.map((p) => p.c));
-        const r0 = Math.min(...px.map((p) => p.r)), r1 = Math.max(...px.map((p) => p.r));
-        const w = Math.min(Math.max((c1 - c0) * 1.5, (r1 - r0) * 1.5 * camera.aspect, minWidthPx), maxWidth());
-        look((c0 + c1) / 2, (r0 + r1) / 2, w);
+        const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        // The same framing as 2D: 25% margins, never closer than minWidthPx map pixels across.
+        const w = Math.min(Math.max(((y1 - y0) / 100) * 1.5, ((x1 - x0) / 100) * 1.5 * camera.aspect, pxToM(minWidthPx)), maxWidth());
+        look(toScene((x0 + x1) / 2, (y0 + y1) / 2, groundZ(points)), w);
       });
     },
     destroy() {
@@ -387,7 +464,7 @@ export function createMapView3D(img: MapImage3D, markers: Marker[], opts: { heig
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
       controls.dispose();
-      scene.traverse((o) => { if (o instanceof Mesh) (o.material as MeshLambertMaterial).dispose(); });
+      for (const im of meshes) im.dispose();   // instance buffers only; geometry and materials are shared
       renderer.dispose();
       renderer.forceContextLoss();
     },

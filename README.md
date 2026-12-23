@@ -42,16 +42,21 @@ React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
     above it cut away so roofs and ceilings don't hide it.
   - Both draw a line from the item to its nearest save point. Clicking a marker selects the
     item and scrolls the list to it; hovering a row highlights its marker.
-  - **2D / 3D switch** (next to the level control, for both maps; remembered in localStorage
-    `qd-map-3d`, 2D by default, hidden without WebGL). 3D lays a textured version of the map
-    (the game's own surface colours) over a raised relief built from its heights: drag to move, right-drag / Ctrl or Shift + drag / two
-    fingers to turn, scroll to zoom, and the same + / − / ⤢ buttons. Markers, labels, tooltips,
-    the save point line, clicking and highlighting are the same SVG markers as in 2D, re-placed
-    whenever the camera moves, so they behave identically (and, as in 2D, are never hidden
-    behind hills). Heights are drawn at 0.4x: at true scale the game's cliffs and shell walls
-    hide the floors. The relief is lit mostly from above, so floors keep their colours and the
-    steep sides of walls (where a top-down image can only be smeared downwards) come out darker. Empty space (no geometry) is left out of the mesh so ledges end at their
-    edges. three.js and the height images are only downloaded once 3D is turned on.
+  - **2D / 3D switch** (next to the level control, for both maps). 3D is the default on
+    desktops (`(min-width: 1024px) and (pointer: fine)`), 2D on phones and tablets; a choice
+    made with the switch is remembered (localStorage `qd-map-3d`) and wins. Hidden without
+    WebGL. 3D draws the game's real level geometry with its textures
+    (`tools/export_meshes.py`): drag to move, right-drag / Ctrl or Shift + drag / two fingers
+    to turn, scroll to zoom, and the same + / − / ⤢ buttons.
+    - *World map, whole world*: one light mesh of everything but plants (11 MB).
+    - *World map, one area*: that area's own pack (1-9 MB), plants included.
+    - *Floor plan*: the packs of every area it reaches, with everything above the cut height
+      clipped away, as in 2D.
+    - Markers, labels, tooltips, the save point line, clicking and highlighting are the same
+      SVG markers as in 2D, placed at the items' real heights and re-projected whenever the
+      camera moves, so they behave identically (and, as in 2D, are never hidden behind walls).
+    - three.js, the geometry and the textures are only downloaded once 3D is shown; the last
+      five packs stay in memory, so going back to an area is instant.
 - **Interactive map for console players** (no save file): a *Console player?* box on the
   landing page opens every collectible on the same maps and lists, with a checkbox on each row
   to tick items off by hand. Ticks are kept in the browser (localStorage `qd-ticked`, item ids;
@@ -179,10 +184,11 @@ python -m venv tools/.venv
 tools/.venv/Scripts/python -m pip install numpy pillow
 tools/.venv/Scripts/python tools/render_maps.py   "D:\SteamLibrary\steamapps\common\QueensDomain"
 tools/.venv/Scripts/python tools/extract_icons.py "D:\SteamLibrary\steamapps\common\QueensDomain"
+tools/.venv/Scripts/python -I tools/export_meshes.py "D:\SteamLibrary\steamapps\common\QueensDomain"   # 3D, after render_maps
 ```
 
 Run the extractor first: the maps and icons are planned around its output. **After a game
-update, re-run all three**, then `npm test` (the data tests check that every item has a
+update, re-run all four**, then `npm test` (the data tests check that every item has a
 save point, an icon, a floor plan and an area map).
 
 - **`render_maps.py`** samples every visible static mesh in the game's levels (skipping
@@ -196,20 +202,27 @@ save point, an icon, a floor plan and an area map).
     lowest item and just above its highest, near the area's own geometry.
   - `slice_NNN.webp`: floor plans, one per group of items on the same level within 15 m of
     height, cut 3.5 m above the highest of them.
-  - `*_tex.webp`: the same maps in the game's own colours, for the 3D view. Every sample also
-    takes the colour of its surface: the mesh's first UV channel gives the spot on the texture,
-    the triangle's section gives the material slot, the component's `OverrideMaterials` (or
-    the mesh's `StaticMaterials`) gives the material, and the material's `Texture_Main`
-    parameter (or its parent's) is the base colour texture, averaged down to 64x64 since a
-    map pixel covers 40-64 cm. The top surface's colour is lit by the same hill shading and
-    darkened a little with depth. About 1 in 8 materials (engine and effect materials) have
-    no base colour and get a neutral stone colour. Rendering everything takes about 2 minutes.
-  - `*_h.png`: heights for the 3D view, one per image above: the top surface, max-pooled to at
-    most 512 px a side, as 16 bits in red/green (blue = there is geometry). Lossless PNG,
-    since the 3D view reads the values back.
-  - `lib/data/maps.json`: each image's world bounds, its height image (`height`: file, size,
-    step in map pixels, and the heights 0 and 65535 stand for), and which floor plan each item
-    uses.
+  - `lib/data/maps.json`: each image's world bounds and which floor plan each item uses.
+- **`export_meshes.py`** writes the game's level geometry for the 3D view to
+  `public/maps/3d/` (about 57 MB of geometry and 13 MB of textures in all, per-area files
+  loaded on demand):
+  - `area_NN.bin.gz`, one per area of `maps.json` (same order): every mesh its levels place,
+    stored once (LOD0; positions as int16 within the mesh's bounds, the game's own normals as
+    4 signed bytes, UVs as half floats), and every placement as an instance (a 3x4 matrix
+    straight to scene space: metres, x = Unreal Y, y = Z, z = -X). Placements with a negative
+    scale are flagged, since their triangles need reversing. The shared shell levels are cut
+    to each area as in 2D (height band, and within 40 m of the area's own geometry), merged
+    on a 40 cm grid, since the shell is huge and finely tessellated.
+  - `world.bin.gz`: everything but plants in one mesh, merged on a 1.5 m grid.
+  - `tex/N.webp`: each material's base colour texture (`Texture_Main`, or its parent's), at
+    most 256 px. A mesh section's material is the component's `OverrideMaterials` entry for
+    its slot, else the mesh's `StaticMaterials`. Plants are alpha-tested and two-sided.
+    Backdrop materials (`OW_BGCliff`, `M_BlackBackground`), which surround areas and are only
+    meant to be seen from inside, are marked hidden.
+  - `lib/data/meshes.json`: the files, each area pack's bounds (the floor plan picks packs by
+    them), and the materials.
+  - Packs are gzipped and unpacked in the browser with `DecompressionStream`, so any static
+    host can serve them; the format is described at the top of the script.
 - **`extract_icons.py`** decodes the inventory icon of every item (and of every chest key)
   from the game's Texture2D assets (raw BGRA or DXT1/DXT5) to `public/icons/*.webp`, plus the
   emblem and medallion in `public/art/`. Chests and secret walls have no game icon; the site
@@ -231,7 +244,7 @@ components/
   icons.tsx            item and category icons, the emblem progress ring, chest/wall drawings
   map/MapPair.tsx      world map (with levels) and floor plan for the selected item
   map/createMapView.ts the pan/zoom SVG map itself (framework-free)
-  map/createMapView3D.ts the 3D (three.js) version: same inputs, same MapView, loaded on demand
+  map/createMapView3D.ts the 3D (three.js) version: game geometry, same markers, same MapView, loaded on demand
 lib/
   gvas/                read-only Unreal save (GVAS) parser
   load.ts              picks world saves and the Challenges file from the chosen files

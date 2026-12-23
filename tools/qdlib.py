@@ -365,7 +365,8 @@ class World:
 def read_static_mesh(pkg, uvs=False):
     """LOD0 of a cooked StaticMesh: (positions: bytes of float32 xyz, vertex count,
     indices: bytes, index size 2|4). With uvs=True, also (UV channel 0 as float32 pairs, one
-    per vertex, and the sections as (material slot, first index, triangle count)).
+    per vertex, the sections as (material slot, first index, triangle count), and the vertex
+    normals as signed bytes x, y, z, w per vertex, or None if they aren't stored that way).
     Raises ValueError if the layout isn't as expected."""
     exp = next((e for e in pkg.exports if pkg.obj_name(e['cls']) == 'StaticMesh'), None)
     if exp is None: raise ValueError('no StaticMesh export')
@@ -397,8 +398,14 @@ def read_static_mesh(pkg, uvs=False):
     # StaticMeshVertexBuffer: strip flags; NumTexCoords, NumVertices, full-precision UVs,
     # high-precision tangents; then the tangents and texcoords bulk arrays.
     r.raw(2)
-    n_uv = r.u32(); r.u32(); full_uv = r.u32(); r.u32()
-    e2 = r.i32(); c2 = r.i32(); r.p += e2 * c2
+    n_uv = r.u32(); r.u32(); full_uv = r.u32(); hp_tangents = r.u32()
+    e2 = r.i32(); c2 = r.i32()
+    normals = None
+    if uvs and not hp_tangents and e2 == 8 and c2 == nverts:
+        # Per vertex: TangentX then TangentZ (the normal), each 4 signed bytes.
+        import numpy as np
+        normals = np.frombuffer(r.b[r.p:r.p + 8 * nverts], dtype=np.int8).reshape(nverts, 8)[:, 4:8].copy()
+    r.p += e2 * c2
     e2 = r.i32(); c2 = r.i32()
     uv = None
     if uvs:
@@ -420,7 +427,7 @@ def read_static_mesh(pkg, uvs=False):
     idx = r.raw(c2)
     isize = 4 if is32 else 2
     if len(idx) % (3 * isize): raise ValueError('index buffer not triangles')
-    if uvs: return pos, nverts, idx, isize, uv, sections
+    if uvs: return pos, nverts, idx, isize, uv, sections, normals
     return pos, nverts, idx, isize
 
 

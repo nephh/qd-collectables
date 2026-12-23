@@ -16,6 +16,8 @@ export interface MapImage {
 export interface Marker {
   x: number;
   y: number;
+  /** Height (world units); only the 3D map uses it. */
+  z?: number;
   kind: "missing" | "got" | "unknown" | "save" | "teleporter";
   /** Always-visible label next to the marker. */
   label?: string;
@@ -31,8 +33,8 @@ export interface Marker {
 
 /** A dashed line between two world positions, e.g. item → nearest save point. */
 export interface Link {
-  from: { x: number; y: number };
-  to: { x: number; y: number };
+  from: { x: number; y: number; z?: number };
+  to: { x: number; y: number; z?: number };
 }
 
 export interface MapView {
@@ -40,7 +42,7 @@ export interface MapView {
   /** Centre on a world position at a zoom factor (1 = whole image fits). */
   focus(x: number, y: number, zoom?: number): void;
   /** Frame a set of world positions, with a margin, never zooming in closer than `minWidthPx` image pixels. */
-  fitTo(points: { x: number; y: number }[], minWidthPx?: number): void;
+  fitTo(points: { x: number; y: number; z?: number }[], minWidthPx?: number): void;
   highlight(m: Marker | null): void;
   /** Stop watching the element's size (when it's removed). */
   destroy(): void;
