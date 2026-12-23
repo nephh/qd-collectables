@@ -1,10 +1,9 @@
 "use client";
 /**
- * Two linked maps: a world overview with every item in the category (or one area on its
- * own, picked with the level control), and a floor plan of the selected item's
- * surroundings (cut just above it). Both label the selected
- * item's nearest save point and draw a line to it, so you can find the item from a
- * place you can travel to.
+ * The map: the whole world with every item in the category, one area on its own, or a close-up
+ * around the selected item with everything just above it cut away (the floor plan), picked with
+ * the level control. It labels the selected item's nearest save point and draws a line to it, so
+ * you can find the item from a place you can travel to.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import mapsData from "@/lib/data/maps.json";
@@ -22,7 +21,9 @@ const MAPS = mapsData as unknown as {
 };
 
 const AREA_NAMES = MAPS.areas.map((a) => a.name);
-/** Level shown on the world map (null = the whole world), kept across categories. */
+/** The level control's "around the selected item" choice (the floor plan). */
+const PLAN = "@plan";
+/** What the map shows (null = the whole world, an area's name, or PLAN), kept across categories. */
 let levelSetting: string | null = null;
 
 /** 2D or 3D maps: 3D by default on desktops, 2D on phones and tablets (smaller screens, touch,
@@ -128,10 +129,10 @@ function DimsSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => 
 }
 
 function useMapHeight(): number {
-  const [h, setH] = useState(440);
+  const [h, setH] = useState(520);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 640px)");
-    const set = () => setH(mq.matches ? 320 : 440);
+    const set = () => setH(mq.matches ? 340 : 520);
     set();
     mq.addEventListener("change", set);
     return () => mq.removeEventListener("change", set);
@@ -152,19 +153,23 @@ function Caption({ title, children, hint, extra }: { title: string; children?: R
   );
 }
 
-/** Up / down a level: the whole world, then each area from the highest to the lowest. */
+/** Up / down a level: around the selected item, the whole world, then each area from the
+ * highest to the lowest. */
 function LevelControl({ level, onChange }: { level: string | null; onChange: (l: string | null) => void }) {
-  const order = [null, ...AREA_NAMES];
+  const order = [PLAN, null, ...AREA_NAMES];
   const i = order.indexOf(level);
   const step = "h-[28px] w-[28px] justify-center px-0 disabled:opacity-35";
   return (
     <span className="flex shrink-0 items-center gap-1">
       <button type="button" className={`btn ${step}`} disabled={i <= 0} onClick={() => onChange(order[i - 1])}
         title="Up a level" aria-label="Up a level">▲</button>
-      <select aria-label="Level shown on the map" value={level ?? ""} onChange={(e) => onChange(e.target.value || null)}
-        className="h-[28px] max-w-[8.5rem] rounded-[3px] sm:max-w-[11rem] border border-seam bg-stone px-1.5 text-[13px] text-bone hover:border-brass">
+      <select aria-label="What the map shows" value={level ?? ""} onChange={(e) => onChange(e.target.value || null)}
+        className="h-[28px] max-w-[8.5rem] rounded-[3px] sm:max-w-[13rem] border border-seam bg-stone px-1.5 text-[13px] text-bone hover:border-brass">
+        <option value={PLAN}>Around the selected item</option>
         <option value="">Whole world</option>
-        {AREA_NAMES.map((a) => <option key={a} value={a}>{a}</option>)}
+        <optgroup label="One area">
+          {AREA_NAMES.map((a) => <option key={a} value={a}>{a}</option>)}
+        </optgroup>
       </select>
       <button type="button" className={`btn ${step}`} disabled={i >= order.length - 1} onClick={() => onChange(order[i + 1])}
         title="Down a level" aria-label="Down a level">▼</button>
@@ -177,7 +182,7 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
 }) {
   const h = useMapHeight();
   const [canThreeD, threeD, setThreeD] = useThreeD();
-  // Marker clicks call the latest onPick without rebuilding the maps when it changes.
+  // Marker clicks call the latest onPick without rebuilding the map when it changes.
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
   const pick = useMemo(() => (it: Collectible) => pickRef.current(it), []);
@@ -185,17 +190,42 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
   const placed = useMemo(() => items.filter((i) => i.loc), [items]);
   const near = useMemo(() => nearestCheckpoint(selected), [selected]);
 
-  // ---- level: the whole world, or one area on its own. While an area is shown, picking an
-  // item elsewhere goes to that item's area.
-  const [level, setLevelState] = useState<string | null>(() => (levelSetting && AREA_NAMES.includes(levelSetting) ? levelSetting : null));
+  // ---- level: the whole world, one area on its own, or around the selected item. While an
+  // area is shown, picking an item elsewhere goes to that item's area.
+  const valid = (l: string | null) => l === null || l === PLAN || AREA_NAMES.includes(l);
+  const [level, setLevelState] = useState<string | null>(() => (valid(levelSetting) ? levelSetting : null));
   const setLevel = (l: string | null) => { levelSetting = l; setLevelState(l); };
   useEffect(() => {
-    if (level && selected.loc && selected.area !== level && AREA_NAMES.includes(selected.area)) setLevel(selected.area);
+    if (level && level !== PLAN && selected.loc && selected.area !== level && AREA_NAMES.includes(selected.area)) setLevel(selected.area);
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
-  const area = level ? MAPS.areas.find((a) => a.name === level) ?? null : null;
+  const area = level && level !== PLAN ? MAPS.areas.find((a) => a.name === level) ?? null : null;
 
-  // ---- world map
-  const world = useMemo(() => {
+  // The floor plan for the selected item, if it has one (items without a place don't).
+  const idx = MAPS.itemSlice[selected.id];
+  const slice = idx === undefined || !selected.loc ? null : MAPS.slices[idx];
+  const planWanted = level === PLAN;
+  const planShown = planWanted && !!slice;
+
+  const map = useMemo(() => {
+    if (planShown && slice && selected.loc) {
+      // ---- around the selected item: its floor plan, cut just above it.
+      const [xmin, xmax, ymin, ymax] = slice.bounds;
+      const inside = (x: number, y: number) => x >= xmin && x <= xmax && y >= ymin && y <= ymax;
+      const itemMarkers = new Map(placed
+        .filter((it) => MAPS.itemSlice[it.id] === idx || it === selected)
+        .map((it) => [it, itemMarker(it, progress, pick, selected)]));
+      // Save points on (roughly) this floor, plus always the nearest one, all labelled.
+      const landmarks = DB.checkpoints
+        .filter((cp) => cp === near || (inside(cp.loc[0], cp.loc[1]) && cp.loc[2] <= slice.cut + 500 && cp.loc[2] >= slice.cut - 3500))
+        .map((cp) => checkpointMarker(cp, { label: true, emphasis: cp === near, sel: selected }));
+      const links: Link[] = near ? [{ from: pt(selected.loc), to: pt(near.loc) }] : [];
+      const loc = selected.loc;
+      // Frame the item and its nearest save point; at least ~200 m across (500 px at 40 cm/px).
+      const fit = (v: MapView) => v.fitTo(near ? [pt(loc), pt(near.loc)] : [pt(loc)], Math.min(500, slice.size[0]));
+      const scene: Scene3D = { kind: "plan", bounds: slice.bounds, cut: slice.cut };
+      return { image: slice as MapImage, scene, itemMarkers, markers: [...landmarks, ...itemMarkers.values()], links, fit };
+    }
+    // ---- the whole world, or one area.
     const inView = (a: string) => !area || a === area.name;
     const itemMarkers = new Map(placed.filter((it) => inView(it.area)).map((it) => [it, itemMarker(it, progress, pick, selected)]));
     // The selected item, if it's in view, with its nearest save point (which may be just
@@ -211,64 +241,29 @@ export function MapPair({ items, progress, selected, hovered, onPick }: {
       if (shown) v.fitTo(near ? [pt(selected.loc!), pt(near.loc)] : [pt(selected.loc!)], Math.min(MAPS.world.size[0] / 2.5, image.size[0]));
     };
     return { image, scene, itemMarkers, markers: [...landmarks, ...itemMarkers.values()], links, fit };
-  }, [placed, progress, pick, selected, near, area]);
-
-  // ---- floor plan
-  const idx = MAPS.itemSlice[selected.id];
-  const slice = idx === undefined || !selected.loc ? null : MAPS.slices[idx];
-  const plan = useMemo(() => {
-    if (!slice || !selected.loc) return null;
-    const [xmin, xmax, ymin, ymax] = slice.bounds;
-    const inside = (x: number, y: number) => x >= xmin && x <= xmax && y >= ymin && y <= ymax;
-    const itemMarkers = new Map(placed
-      .filter((it) => MAPS.itemSlice[it.id] === idx || it === selected)
-      .map((it) => [it, itemMarker(it, progress, pick, selected)]));
-    // Save points on (roughly) this floor, plus always the nearest one, all labelled.
-    const landmarks = DB.checkpoints
-      .filter((cp) => cp === near || (inside(cp.loc[0], cp.loc[1]) && cp.loc[2] <= slice.cut + 500 && cp.loc[2] >= slice.cut - 3500))
-      .map((cp) => checkpointMarker(cp, { label: true, emphasis: cp === near, sel: selected }));
-    const links: Link[] = near ? [{ from: pt(selected.loc), to: pt(near.loc) }] : [];
-    const loc = selected.loc;
-    // Frame the item and its nearest save point; at least ~200 m across (500 px at 40 cm/px).
-    const fit = (v: MapView) => v.fitTo(near ? [pt(loc), pt(near.loc)] : [pt(loc)], Math.min(500, slice.size[0]));
-    const scene: Scene3D = { kind: "plan", bounds: slice.bounds, cut: slice.cut };
-    return { scene, itemMarkers, markers: [...landmarks, ...itemMarkers.values()], links, fit };
-  }, [slice, idx, placed, progress, pick, selected, near]);
+  }, [planShown, slice, idx, placed, progress, pick, selected, near, area]);
 
   const cutM = slice && selected.loc ? Math.round((slice.cut - selected.loc[2]) / 100) : 0;
+  const title = planShown ? `Around the item: ${selected.area || slice!.level}` : area ? area.name : "World map";
+  const hint = planShown
+    ? `Everything more than ${cutM} m above the item is cut away so roofs and ceilings don't hide it.`
+    : area ? "This area on its own, without the areas above or below it." : "Every item in this category. Hover a marker for its name.";
+  const turn = threeD ? " Drag to move, right-drag (or Ctrl + drag, or two fingers) to turn, scroll to zoom." : " Lighter = higher.";
+  const distance = near && selected.near ? `${selected.near.meters} m from ${near.name}${height(selected.near.dz, ", ")}` : null;
 
   return (
-    <div className="grid gap-3 min-[1250px]:grid-cols-2">
-      <figure className="m-0 min-w-0">
-        <Caption title={area ? area.name : "World map"}
-          extra={<span className="ml-auto flex shrink-0 items-center gap-2">
-            {canThreeD && <DimsSwitch on={threeD} onChange={setThreeD} />}
-            <LevelControl level={level} onChange={setLevel} />
-          </span>}
-          hint={area ? "This area on its own, without the areas above or below it. Lighter = higher." : undefined}>
-          {threeD ? "right-drag or two fingers to turn" : area ? "this area only" : "hover a ◆ for its name, higher ground is lighter"}
-        </Caption>
-        <div className="frame overflow-hidden p-1">
-          <MapCanvas image={world.image} markers={world.markers} links={world.links} fit={world.fit}
-            highlight={hovered ? world.itemMarkers.get(hovered) ?? null : null} height={h} threeD={threeD} scene={world.scene} />
-        </div>
-      </figure>
-      <figure className="m-0 min-w-0">
-        {slice && plan && selected.loc ? (
-          <>
-            <Caption title={`Floor plan: ${selected.area || slice.level}`}
-              hint={`Everything more than ${cutM} m above the item is removed so roofs and ceilings don't hide it. Lighter = higher.`}>
-              {near ? `${selected.near!.meters} m from ${near.name}${height(selected.near!.dz, ", ")}` : `cut ${cutM} m above the item`}
-            </Caption>
-            <div className="frame overflow-hidden p-1">
-              <MapCanvas image={slice} markers={plan.markers} links={plan.links} fit={plan.fit}
-                highlight={hovered ? plan.itemMarkers.get(hovered) ?? null : null} height={h} threeD={threeD} scene={plan.scene} />
-            </div>
-          </>
-        ) : (
-          <Caption title="Floor plan">not available for this item</Caption>
-        )}
-      </figure>
-    </div>
+    <figure className="m-0 min-w-0">
+      <Caption title={title} hint={hint + turn}
+        extra={<span className="ml-auto flex shrink-0 items-center gap-2">
+          {canThreeD && <DimsSwitch on={threeD} onChange={setThreeD} />}
+          <LevelControl level={level} onChange={setLevel} />
+        </span>}>
+        {planWanted && !slice ? "no close-up for this item, showing the whole world" : distance ?? (threeD ? "right-drag or two fingers to turn" : "")}
+      </Caption>
+      <div className="frame overflow-hidden p-1">
+        <MapCanvas image={map.image} markers={map.markers} links={map.links} fit={map.fit}
+          highlight={hovered ? map.itemMarkers.get(hovered) ?? null : null} height={h} threeD={threeD} scene={map.scene} />
+      </div>
+    </figure>
   );
 }

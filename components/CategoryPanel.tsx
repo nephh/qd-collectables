@@ -107,7 +107,7 @@ export function CategoryPanel({ cat, items, progress, showCollected, onShowColle
           Next missing
         </button>
         <span className="hidden text-[12.5px] text-ash md:inline">
-          {onToggle ? "Tick items as you collect them. " : ""}Click an item to see it on the floor plan. Scroll to zoom, drag to pan. ↑ ↓ to move through the list.
+          {onToggle ? "Tick items as you collect them. " : ""}Click an item to see it on the map. ↑ ↓ to move through the list.
         </span>
       </div>
 
