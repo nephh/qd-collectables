@@ -2,13 +2,17 @@
 /**
  * The whole page: the landing page until a world save is open, then the header and the
  * collectibles. Files are read in the browser only. Without a save (console players), the
- * interactive map shows every collectible to tick off by hand; ?map opens it directly.
+ * interactive map shows every collectible to tick off by hand; ?map opens it directly, and
+ * each category has its own address there (/chests), which is this same page.
  */
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { categoryOf, categoryPage } from "@/lib/categories.ts";
 import { droppedFiles, readFiles } from "@/lib/files.ts";
 import { classifyFiles, type LoadedSet } from "@/lib/load.ts";
 import { loadTicks, manualProgress, saveTicks } from "@/lib/manual.ts";
 import { computeProgress, type Collectible } from "@/lib/progress.ts";
+import { HOME_TITLE, SITE_NAME } from "@/lib/site.ts";
 import { CollectiblesView } from "./CollectiblesView.tsx";
 import { Emblem } from "./icons.tsx";
 import { Landing } from "./Landing.tsx";
@@ -21,7 +25,9 @@ export function App() {
   const [note, setNote] = useState<Note>(null);
   const [landingError, setLandingError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [mapMode, setMapModeState] = useState(false);
+  // The category in the address (/chests), if any: the interactive map, open on it.
+  const category = categoryOf(usePathname());
+  const [mapMode, setMapModeState] = useState(category !== null);
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   const [confirmClear, setConfirmClear] = useState(false);
   const loadedRef = useRef<LoadedSet | null>(null);
@@ -35,6 +41,7 @@ export function App() {
   const setMapMode = useCallback((on: boolean) => {
     setMapModeState(on);
     const url = new URL(location.href);
+    url.pathname = "/";
     if (on) url.searchParams.set("map", ""); else url.searchParams.delete("map");
     history.replaceState(null, "", url.toString().replace("map=", "map"));
     if (on) window.scrollTo({ top: 0 });
@@ -126,6 +133,10 @@ export function App() {
   const progress = useMemo(() => (world ? computeProgress(world.save, challengeData) : null), [world, challengeData]);
   const manual = useMemo(() => manualProgress(ticked), [ticked]);
   const showMap = mapMode && !loaded;
+  // Categories switch in place, so the tab title has to follow the address.
+  useEffect(() => {
+    document.title = showMap && category ? `${categoryPage(category).title} | ${SITE_NAME}` : HOME_TITLE;
+  }, [showMap, category]);
   const pickedFiles = (input: HTMLInputElement | null, then: (f: File[]) => Promise<void>) => {
     if (!input) return;
     void then([...(input.files ?? [])]);
@@ -200,7 +211,7 @@ export function App() {
         {loaded && world ? (
           <CollectiblesView progress={progress} />
         ) : showMap ? (
-          <CollectiblesView progress={manual} onToggle={toggle} />
+          <CollectiblesView progress={manual} onToggle={toggle} category={category} />
         ) : (
           <Landing error={landingError} onPickWorld={() => fileInput.current?.click()} onPickFolder={() => folderInput.current?.click()}
             onOpenMap={() => setMapMode(true)} />

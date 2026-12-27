@@ -2,15 +2,16 @@ import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Alegreya_Sans, IM_Fell_English } from "next/font/google";
 import type { ReactNode } from "react";
-import { SITE_NAME, SITE_URL } from "@/lib/site.ts";
+import { DB } from "@/lib/progress.ts";
+import { HOME_TITLE, OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site.ts";
 import "./globals.css";
 
 const fell = IM_Fell_English({ weight: "400", style: ["normal", "italic"], subsets: ["latin"], variable: "--font-fell" });
 const alegreya = Alegreya_Sans({ weight: ["400", "500", "700"], style: ["normal", "italic"], subsets: ["latin"], variable: "--font-alegreya" });
 
-const TITLE = `${SITE_NAME}: Queen's Domain Collectibles Map and Save Checker`;
+const TITLE = HOME_TITLE;
 const DESCRIPTION =
-  "Find every Queen's Domain collectible you're missing. Open your save to see what's left on a map, with the nearest save point to each one, or, on console, tick them off on the interactive map. Free, and it runs in your browser.";
+  "Interactive Queen's Domain map of all silver skulls, Orbewa eggs, data modules, secret doors, chests and weapons. Open your save to see which you're missing.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -18,9 +19,14 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   applicationName: SITE_NAME,
   keywords: [
-    "Queen's Domain", "Queens Domain", "Queen's Domain collectibles", "Queen's Domain map",
-    "Queen's Domain interactive map", "Queen's Domain chests", "Queen's Domain 100%",
-    "Queen's Domain missing collectibles", "Queen's Domain save", "Queen's Domain checklist",
+    "Queen's Domain", "Queens Domain", "Queen's Domain map", "Queen's Domain interactive map",
+    "Queen's Domain 3D map", "Queen's Domain collectibles", "Queen's Domain collectible tracker",
+    "Queen's Domain silver skulls", "Queen's Domain silver etched skull locations",
+    "Queen's Domain egg locations", "Queen's Domain Orbewa eggs", "Queen's Domain data module locations",
+    "Queen's Domain energy cell locations", "Queen's Domain secret doors", "Queen's Domain chest locations",
+    "Queen's Domain weapon locations", "Queen's Domain book locations", "Queen's Domain tiara locations",
+    "Queen's Domain wind gem locations", "Queen's Domain treasures", "Queen's Domain save file location",
+    "Queen's Domain save checker", "Queen's Domain 100% checklist",
   ],
   alternates: { canonical: "/" },
   robots: { index: true, follow: true },
@@ -38,9 +44,9 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DESCRIPTION,
     locale: "en_US",
-    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Queen's Collect: every Queen's Domain collectible you're missing, on a map" }],
+    images: [OG_IMAGE],
   },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.jpg"] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE.url] },
 };
 
 /** Structured data: names the site for Google's results and describes it as a free web app. */
@@ -57,6 +63,12 @@ const JSON_LD = {
       operatingSystem: "Any",
       browserRequirements: "Requires JavaScript",
       isAccessibleForFree: true,
+      featureList: [
+        "Interactive 2D and 3D maps of every area",
+        ...DB.categories.map((c) => `Locations of ${c}`),
+        "Reads your save file to show which collectibles are missing",
+        "Checklist to tick off by hand on console",
+      ],
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       about: { "@type": "VideoGame", name: "Queen's Domain" },
     },

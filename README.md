@@ -10,7 +10,7 @@ Unofficial fan tool, not affiliated with the developers of Queen's Domain. The i
 emblem and maps come from the game's files (see [Game data](#game-data-icons-and-maps)); the
 site's footer says so.
 
-Live at **https://queenscollect.com** (Vercel; the site's name is "Queen's Collect").
+Live at **https://www.queenscollect.com** (on Vercel; the bare domain redirects there. The site's name is "Queen's Collect").
 
 **Stack:** Next.js 16 (App Router, `output: "export"`, so the result is a plain static site),
 React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
@@ -66,6 +66,11 @@ React 19, Tailwind CSS 4, TypeScript, Vitest. The game-data tools are Python.
   directly, so it can be linked to. The progress comes from `lib/manual.ts`, the same shape
   `computeProgress` returns, so the rest of the page is shared; challenge counters and
   "can't tell" don't apply there.
+- **Category addresses** (`/orbewa-eggs`, `/silver-etched-skulls`, `/secret-walls`, ...): on the
+  interactive map, picking a category changes the address. It's the same page and looks the same;
+  each address is also a static page with its own search title and description, so Google can
+  show it for people searching for just that. With a save open the address stays `/`, since the
+  save can't be reopened from a link.
 - **Phones and tablets:** the sidebar becomes a horizontal strip and the maps stack.
 
 ## Running it
@@ -236,6 +241,7 @@ app/
   layout.tsx           fonts, footer, search metadata (title, description, social card, JSON-LD)
   robots.ts, sitemap.ts, manifest.ts   generated robots.txt, sitemap.xml, web app manifest
   page.tsx             renders <App/>
+  [category]/page.tsx  one static page per category, with its own search metadata
   globals.css          Tailwind theme (colour and font tokens), buttons, map styles
 components/
   App.tsx              loading files, drag and drop, header, dev URL parameters
@@ -252,6 +258,7 @@ lib/
   files.ts             reading picked and dropped files and folders
   progress.ts          collected / missing rules (no DOM)
   site.ts              the site's address and name (canonical links, sitemap)
+  categories.ts        category pages: addresses, search titles and descriptions
   manual.ts            progress from ticks, for the interactive map (no save file)
   view.ts              what the page says about items: distances, badges, grouping, search
   data/                generated game data (collectibles.json, maps.json)
@@ -282,10 +289,16 @@ lining numerals everywhere (Alegreya's old-style "0" reads like an "o").
 ## Search and sharing
 
 - `lib/site.ts` holds the address. Every absolute URL (canonical link, social card, sitemap,
-  robots.txt) comes from it, so a domain change is one line.
-- The title and description in `app/layout.tsx` are what Google shows; they name the game,
-  "map", "collectibles" and console, which is how players search. The landing intro also names
-  the game, since Google reads the visible text too.
+  robots.txt) comes from it, so a domain change is one line. It must be the `www` address while
+  the bare domain redirects there, or the canonical link points Google at a redirect.
+- The title and description in `app/layout.tsx` are what Google shows. They're worded after the
+  autocomplete suggestions of Google, YouTube and DuckDuckGo (checked 2026-12-26): "interactive
+  map", "collectible tracker", "silver skulls", "egg locations", "data module locations", "secret
+  doors". Google ignores the keywords tag. The visible text stays as it is.
+- Category pages get their wording from `lib/categories.ts`: search titles use players' words
+  ("secret door"), the page itself the in-game names. Google finds them through the sitemap. A new category needs an entry there; the build
+  fails without one. They export as `out/<slug>.html`, which Vercel serves at `/<slug>`; another
+  host may need "clean URLs" turned on.
 - JSON-LD gives Google the site name ("Queen's Collect") and describes it as a free web app.
 - `public/og.jpg` (1200x630) is the preview in Discord, Reddit, X and iMessage links. Re-make it
   and the PNG icons with `tools/.venv/Scripts/python -I tools/render_og.py` (uses Georgia from
@@ -293,4 +306,4 @@ lining numerals everywhere (Alegreya's old-style "0" reads like an "o").
 - The interactive map (`?map`) is the same page, so it shares the canonical `/` and isn't in
   the sitemap.
 - To get indexed: add the domain in Google Search Console (a DNS TXT record verifies the whole
-  domain), then submit `https://queenscollect.com/sitemap.xml` and request indexing for `/`.
+  domain), then submit `https://www.queenscollect.com/sitemap.xml` and request indexing for `/`.

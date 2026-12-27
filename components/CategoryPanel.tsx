@@ -14,10 +14,12 @@ const DOT: Record<string, string> = {
   got: "bg-verdigris border-2 border-verdigris",
 };
 
-export function CategoryPanel({ cat, items, progress, showCollected, onShowCollected, onToggle }: {
+export function CategoryPanel({ cat, items, progress, showCollected, onShowCollected, onToggle, Heading = "h2" }: {
   cat: string; items: Collectible[]; progress: Progress; showCollected: boolean; onShowCollected: (v: boolean) => void;
   /** Interactive map (no save file): tick or untick an item. */
   onToggle?: (it: Collectible) => void;
+  /** h1 when the category has the page to itself (/chests); it looks the same. */
+  Heading?: "h1" | "h2";
 }) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(() => selectedByCategory.get(cat) ?? null);
@@ -76,10 +78,10 @@ export function CategoryPanel({ cat, items, progress, showCollected, onShowColle
 
   return (
     <div className="min-w-0">
-      <h2 className="m-0 flex flex-wrap items-baseline gap-x-3 font-display text-[28px] leading-tight font-normal text-bone">
+      <Heading className="m-0 flex flex-wrap items-baseline gap-x-3 font-display text-[28px] leading-tight font-normal text-bone">
         {cat}
         <span className="font-sans text-[15px] text-ash">{items.length - missing.length} of {items.length} {unit}</span>
-      </h2>
+      </Heading>
 
       <div className="mt-2 space-y-1.5 text-[13.5px] leading-relaxed">
         {notes.map((n, i) => n.kind === "challenge" ? (

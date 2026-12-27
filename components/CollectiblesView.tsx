@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { categoryPage } from "@/lib/categories.ts";
 import { DB, type Collectible, type Progress } from "@/lib/progress.ts";
 import { CategoryPanel } from "./CategoryPanel.tsx";
 import { CategoryIcon, Emblem } from "./icons.tsx";
@@ -13,13 +14,17 @@ const showCollectedSetting = { save: false, map: true };
 /**
  * The summary, categories and the selected category. `progress` comes from a save file, or
  * from ticks (the interactive map for console players), in which case `onToggle` ticks an item.
+ * On the interactive map each category has its own address; `category` is the one in it.
  */
-export function CollectiblesView({ progress, onToggle }: { progress: Progress | null; onToggle?: (it: Collectible) => void }) {
+export function CollectiblesView({ progress, onToggle, category = null }: {
+  progress: Progress | null; onToggle?: (it: Collectible) => void; category?: string | null;
+}) {
   const mode = progress?.manual ? "map" : "save";
-  const [active, setActive] = useState(() => {
+  const [picked, setPicked] = useState(() => {
     const saved = typeof window !== "undefined" ? window.localStorage.getItem(CATEGORY_KEY) : null;
     return saved && DB.categories.includes(saved) ? saved : DB.categories.includes("Orbewa eggs") ? "Orbewa eggs" : DB.categories[0];
   });
+  const active = category ?? picked;
   const [showCollected, setShowCollected] = useState(showCollectedSetting[mode]);
   useEffect(() => { window.localStorage.setItem(CATEGORY_KEY, active); }, [active]);
 
@@ -66,10 +71,14 @@ export function CollectiblesView({ progress, onToggle }: { progress: Progress | 
             const n = items.filter(got).length;
             const done = n === items.length;
             const isActive = cat === active;
-            return (
-              <button key={cat} type="button" data-cat={cat} onClick={() => setActive(cat)} aria-current={isActive ? "true" : undefined}
-                className={`group flex shrink-0 items-center gap-2.5 rounded-[3px] border px-2 py-1.5 text-left transition-colors lg:w-full
-                  ${isActive ? "border-brass/60 bg-stone" : "border-transparent hover:bg-vault"}`}>
+            const props = {
+              "data-cat": cat,
+              "aria-current": isActive ? "true" as const : undefined,
+              className: `group flex shrink-0 items-center gap-2.5 rounded-[3px] border px-2 py-1.5 text-left transition-colors lg:w-full
+                  ${isActive ? "border-brass/60 bg-stone" : "border-transparent hover:bg-vault"}`,
+            };
+            const content = (
+              <>
                 <CategoryIcon items={items} size={28} />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="flex items-baseline justify-between gap-3">
@@ -80,11 +89,21 @@ export function CollectiblesView({ progress, onToggle }: { progress: Progress | 
                     <span className={`block h-full ${done ? "bg-verdigris" : "bg-brass"}`} style={{ width: `${(100 * n) / items.length}%` }} />
                   </span>
                 </span>
-              </button>
+              </>
+            );
+            if (!progress.manual) return <button key={cat} type="button" onClick={() => setPicked(cat)} {...props}>{content}</button>;
+            // A real link, for search engines and new tabs, but a plain click switches in place.
+            const href = `/${categoryPage(cat).slug}`;
+            return (
+              <a key={cat} href={href} {...props} onClick={(e) => {
+                if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                if (cat !== category) window.history.pushState(null, "", href);
+              }}>{content}</a>
             );
           })}
         </nav>
-        <CategoryPanel key={active} cat={active} items={byCat.get(active)!} progress={progress} onToggle={onToggle}
+        <CategoryPanel key={active} cat={active} Heading={category ? "h1" : "h2"} items={byCat.get(active)!} progress={progress} onToggle={onToggle}
           showCollected={showCollected} onShowCollected={(v) => { showCollectedSetting[mode] = v; setShowCollected(v); }} />
       </div>
     </div>
